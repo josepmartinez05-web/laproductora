@@ -20,6 +20,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Crear la etiqueta de la versión (si no existe)
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null; then
+            git tag "$V"
+            git push origin "$V"
+          fi
       - name: Crear instalador de Windows y publicarlo
         run: npx electron-builder --win --publish always
         env:
