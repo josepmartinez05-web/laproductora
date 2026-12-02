@@ -21,8 +21,9 @@ const Cloud = (() => {
   const sync = { materiales: new Map(), presupuestos: new Map(), ajustes: null };
   let onRemoto = null; // callback cuando llegan cambios de otra persona
 
-  const cfg = () => (window.api && window.api.emulador && window.api.emulador.config) || window.FIREBASE_CONFIG;
-  const emulador = () => (window.api && window.api.emulador) || null;
+  const cfg = () => (emulador() && emulador().config) || window.FIREBASE_CONFIG;
+  // emulador local (solo para pruebas)
+  const emulador = () => (window.api && window.api.emulador) || window.__LP_EMULADOR__ || null;
   const norm = (e) => String(e || '').trim().toLowerCase();
   const limpio = (o) => JSON.parse(JSON.stringify(o)); // Firestore no admite undefined
 

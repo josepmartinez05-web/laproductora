@@ -635,7 +635,7 @@ function initFotoEditor(root, m) {
     ultima = q;
     box.classList.remove('hidden');
     if (!hasApi) {
-      box.innerHTML = '<div class="foto-none">La búsqueda automática solo funciona en la app de escritorio. Pon tú la foto.</div>';
+      box.innerHTML = '<div class="foto-none">La búsqueda automática de fotos solo funciona en el ordenador. Pon tú la foto (cámara o galería).</div>';
       return;
     }
     box.innerHTML = `<div class="muted">🔎 Buscando fotos de <strong>${esc(q)}</strong> en internet…</div>`;
@@ -1037,7 +1037,7 @@ let combBuscando = false;
 // Descarga la media de España como mucho cada 6 horas (o siempre si se pide)
 async function actualizarPreciosCombustible(forzar) {
   const a = DB.ajustes;
-  if (!window.api.preciosCombustible || combBuscando) return false;
+  if (!hasApi || !window.api.preciosCombustible || combBuscando) return false;
   if (!forzar && Date.now() - num(a.preciosCombustibleAuto) < 6 * 3600 * 1000) return false;
   combBuscando = true;
   pintarPreciosCombustible();
@@ -1699,6 +1699,30 @@ function htmlPresupuesto(p) {
 </body></html>`;
 }
 
+// Versión web / móvil: se imprime desde un marco oculto. En el diálogo se puede elegir
+// "Guardar como PDF" o, en el iPhone, compartir el PDF.
+function imprimirWeb(html) {
+  const viejo = document.getElementById('marcoImpresion');
+  if (viejo) viejo.remove();
+  const f = document.createElement('iframe');
+  f.id = 'marcoImpresion';
+  f.setAttribute('aria-hidden', 'true');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  f.onload = () => {
+    setTimeout(() => {
+      try {
+        f.contentWindow.focus();
+        f.contentWindow.print();
+      } catch (e) {
+        alert('No se ha podido abrir la impresión: ' + e.message);
+      }
+    }, 300);
+  };
+  f.srcdoc = html;
+  document.body.appendChild(f);
+  toast('Para guardarlo, elige «Guardar como PDF» en el diálogo de impresión');
+}
+
 async function imprimirPresupuesto(p) {
   const html = htmlPresupuesto(p);
   if (hasApi && window.api.printDoc) {
@@ -1707,11 +1731,7 @@ async function imprimirPresupuesto(p) {
     if (r && r.ok) toast('Presupuesto enviado a la impresora');
     else if (r && r.motivo && !/cancel/i.test(r.motivo)) alert('No se ha podido imprimir: ' + r.motivo);
   } else {
-    const w = window.open('', '_blank');
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    w.print();
+    imprimirWeb(html);
   }
 }
 
@@ -1722,11 +1742,7 @@ async function exportarPdf(p) {
     const ok = await window.api.exportPdf(html, nombre);
     if (ok) toast('PDF guardado');
   } else {
-    const w = window.open('', '_blank');
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    w.print();
+    imprimirWeb(html);
   }
 }
 
@@ -1834,11 +1850,7 @@ async function exportarDossier(lang, opts) {
     const ok = await window.api.exportPdf(html, nombre);
     if (ok) toast(lang === 'ca' ? 'Dossier en català desat' : 'Dossier en castellano guardado');
   } else {
-    const w = window.open('', '_blank');
-    w.document.write(html);
-    w.document.close();
-    w.focus();
-    w.print();
+    imprimirWeb(html);
   }
 }
 
