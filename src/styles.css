@@ -209,3 +209,9 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
 .cuenta { font-size: 12px; color: #c7cbd6; margin-bottom: 10px; padding: 8px 10px; background: var(--side-2); border-radius: 8px; word-break: break-all; }
 .cuenta button { background: none; border: 0; color: #8a90a0; cursor: pointer; padding: 0; font-size: 12px; text-decoration: underline; margin-top: 4px; }
 .cuenta .nube { color: #7fd29b; }
+
+/* Combustible */
+.comb-hoy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin: 0 0 8px; }
+.fila-comb select { width: 120px; }
+.fila-comb .small { font-size: 11px; margin-top: 2px; }
+#tTrans td:first-child input { min-width: 190px; }

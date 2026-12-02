@@ -240,6 +240,61 @@ ipcMain.handle('image:fetch', (_e, url) => {
   return descargarImagen(net.fetch, url);
 });
 
+// ---------- Precio del combustible en España (Ministerio, geoportal de gasolineras) ----------
+// Media de todas las gasolineras de España. Gasóleo A = producto 4, Gasolina 95 E5 = producto 1.
+const API_CARBURANTES = 'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+const precioNum = (v) => {
+  const n = parseFloat(String(v || '').replace(',', '.'));
+  return n > 0.5 && n < 4 ? n : null;
+};
+function mediaPrecios(lista, campos) {
+  const vals = [];
+  for (const e of lista || []) {
+    for (const c of campos) {
+      const n = precioNum(e[c]);
+      if (n) {
+        vals.push(n);
+        break;
+      }
+    }
+  }
+  if (vals.length < 50) return null; // respuesta incompleta: no fiarse
+  return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 1000) / 1000;
+}
+async function jsonCarburantes(ruta) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 60000);
+  try {
+    const r = await net.fetch(API_CARBURANTES + ruta, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally {
+    clearTimeout(t);
+  }
+}
+ipcMain.handle('combustible:precios', async () => {
+  let gasoleo = null;
+  let gasolina = null;
+  let fecha = '';
+  try {
+    const [a, b] = await Promise.all([jsonCarburantes('FiltroProducto/4'), jsonCarburantes('FiltroProducto/1')]);
+    gasoleo = mediaPrecios(a.ListaEESSPrecio, ['PrecioProducto', 'Precio Gasoleo A']);
+    gasolina = mediaPrecios(b.ListaEESSPrecio, ['PrecioProducto', 'Precio Gasolina 95 E5']);
+    fecha = a.Fecha || b.Fecha || '';
+  } catch (e) {
+    console.warn('Precios por producto no disponibles', e.message);
+  }
+  if (!gasoleo || !gasolina) {
+    // Alternativa: el listado completo trae todos los precios de cada gasolinera
+    const t = await jsonCarburantes('');
+    gasoleo = gasoleo || mediaPrecios(t.ListaEESSPrecio, ['Precio Gasoleo A']);
+    gasolina = gasolina || mediaPrecios(t.ListaEESSPrecio, ['Precio Gasolina 95 E5']);
+    fecha = fecha || t.Fecha || '';
+  }
+  if (!gasoleo || !gasolina) throw new Error('No se han podido leer los precios');
+  return { gasoleo, gasolina, fecha };
+});
+
 // Abrir búsqueda de imágenes en el navegador del usuario
 ipcMain.handle('open:external', (_e, url) => {
   if (/^https:\/\//i.test(url)) shell.openExternal(url);

@@ -153,6 +153,11 @@ const DEFAULT_DATA = () => ({
     validez: 30,
     prefijo: 'P',
     precioKm: 0.4,
+    consumo: 6, // litros a los 100 km
+    precioGasoleo: 1.45, // €/L, se actualiza solo con la media de España
+    precioGasolina: 1.55,
+    preciosCombustibleFecha: '',
+    preciosCombustibleAuto: 0,
     fotosPdf: 'si',
     retransmision: [
       { nombre: 'Canal TE', precio: 0 },
@@ -916,7 +921,12 @@ function calcular(p) {
   const cabTotal = !lineasCab.length ? 0 : cabModo === 'gratis' ? 0 : cabModo === 'fijo' ? num(p.cableadoPrecio) : cabTarifa;
   const personal = p.personal.map((r) => ({ ...r, total: num(r.personas) * num(r.tarifa) * num(r.dur) }));
   const persTotal = personal.reduce((s, r) => s + r.total, 0);
-  const transporte = p.transporte.map((t) => ({ ...t, total: num(t.cantidad) * num(t.precio) }));
+  const transporte = p.transporte.map((t) => {
+    if (t.tipo !== 'combustible') return { ...t, total: num(t.cantidad) * num(t.precio) };
+    // Combustible: km × consumo (L/100 km) × precio del litro
+    const litros = (num(t.cantidad) * num(t.consumo)) / 100;
+    return { ...t, litros, precio: (num(t.consumo) / 100) * num(t.precioLitro), total: litros * num(t.precioLitro) };
+  });
   const transTotal = transporte.reduce((s, t) => s + t.total, 0);
   const retrans = (p.retransmision || []).filter((r) => r.activo).map((r) => ({ ...r, total: r.gratis ? 0 : num(r.precio) }));
   const retransTotal = retrans.reduce((s, r) => s + r.total, 0);
@@ -1006,6 +1016,47 @@ $('#tablaPresupuestos').addEventListener('click', (e) => {
 // ---------- Editor de presupuesto ----------
 function curPres() {
   return DB.presupuestos.find((p) => p.id === editingId);
+}
+
+// ---------- Precio del combustible ----------
+const fmtLitro = (n) =>
+  new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', minimumFractionDigits: 3, maximumFractionDigits: 3 }).format(n || 0);
+const precioLitroHoy = (tipo) => num(tipo === 'gasolina' ? DB.ajustes.precioGasolina : DB.ajustes.precioGasoleo);
+let combBuscando = false;
+// Descarga la media de España como mucho cada 6 horas (o siempre si se pide)
+async function actualizarPreciosCombustible(forzar) {
+  const a = DB.ajustes;
+  if (!window.api.preciosCombustible || combBuscando) return false;
+  if (!forzar && Date.now() - num(a.preciosCombustibleAuto) < 6 * 3600 * 1000) return false;
+  combBuscando = true;
+  pintarPreciosCombustible();
+  try {
+    const r = await window.api.preciosCombustible();
+    a.precioGasoleo = r.gasoleo;
+    a.precioGasolina = r.gasolina;
+    a.preciosCombustibleFecha = r.fecha || new Date().toLocaleString('es-ES');
+    a.preciosCombustibleAuto = Date.now();
+    save();
+    if (forzar) toast(`⛽ Precio de hoy: gasóleo ${fmtLitro(r.gasoleo)}/L · gasolina ${fmtLitro(r.gasolina)}/L`);
+    return true;
+  } catch (e) {
+    if (forzar) toast('No se ha podido consultar el precio del combustible (¿sin internet?). Se usa el último guardado.');
+    return false;
+  } finally {
+    combBuscando = false;
+    pintarPreciosCombustible();
+  }
+}
+function pintarPreciosCombustible() {
+  const el = $('#combHoy');
+  if (!el) return;
+  const a = DB.ajustes;
+  el.innerHTML = combBuscando
+    ? '⛽ Consultando el precio de hoy…'
+    : `⛽ Gasóleo <b>${fmtLitro(a.precioGasoleo)}</b>/L · Gasolina <b>${fmtLitro(a.precioGasolina)}</b>/L ` +
+      (a.preciosCombustibleFecha
+        ? `<span class="muted">(media de España, ${esc(String(a.preciosCombustibleFecha).split(' ')[0])})</span>`
+        : '<span class="muted">(aproximado)</span>');
 }
 
 function renderEditor() {
@@ -1126,10 +1177,12 @@ function renderEditor() {
           <h2 style="margin:0">🚚 Transporte</h2>
           <div class="right">
             <span class="subtotal" id="stTrans"></span>
-            <button class="btn small" data-act="add-km">+ Por kilómetros</button>
+            <button class="btn small" data-act="add-km">+ Combustible por km</button>
             <button class="btn small" data-act="add-trans">+ Importe fijo</button>
           </div>
         </div>
+        <div class="comb-hoy"><span id="combHoy"></span>
+          <button class="btn small" data-act="comb-hoy" title="Consultar la media de España y aplicarla a este presupuesto">↻ Usar precio de hoy</button></div>
         <div class="table-wrap"><table class="grid" id="tTrans"></table></div>
       </div>
 
@@ -1220,6 +1273,19 @@ function renderLineas() {
   h = `<thead><tr><th>Concepto</th><th class="num">Cantidad</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Importe</th><th></th></tr></thead><tbody>`;
   if (!c.transporte.length) h += `<tr><td colspan="6" class="empty">Sin transporte.</td></tr>`;
   c.transporte.forEach((t, i) => {
+    if (t.tipo === 'combustible') {
+      h += `<tr class="fila-comb">
+      <td><input data-l="transporte" data-i="${i}" data-k="concepto" value="${esc(t.concepto)}" /></td>
+      <td class="num"><input type="number" min="0" step="1" data-l="transporte" data-i="${i}" data-k="cantidad" value="${esc(t.cantidad)}" title="Kilómetros totales (ida y vuelta)" /><div class="muted small">km</div></td>
+      <td><select data-l="transporte" data-i="${i}" data-k="combustible">
+          <option value="gasoleo"${t.combustible !== 'gasolina' ? ' selected' : ''}>⛽ Gasóleo</option>
+          <option value="gasolina"${t.combustible === 'gasolina' ? ' selected' : ''}>⛽ Gasolina</option></select>
+        <div class="muted small"><input type="number" min="0" step="0.1" data-l="transporte" data-i="${i}" data-k="consumo" value="${esc(t.consumo)}" style="width:58px" title="Consumo del vehículo" /> L/100 km</div></td>
+      <td class="num"><input type="number" min="0" step="0.001" data-l="transporte" data-i="${i}" data-k="precioLitro" value="${esc(t.precioLitro)}" title="Precio del litro" /><div class="muted small">€/litro · ${fmtNum(t.litros)} L</div></td>
+      <td class="num"><strong>${eur(t.total)}</strong></td>
+      <td class="actions"><button class="icon-btn" data-del="transporte" data-i="${i}" title="Quitar">✕</button></td></tr>`;
+      return;
+    }
     h += `<tr>
       <td><input data-l="transporte" data-i="${i}" data-k="concepto" value="${esc(t.concepto)}" /></td>
       <td class="num"><input type="number" min="0" step="1" data-l="transporte" data-i="${i}" data-k="cantidad" value="${esc(t.cantidad)}" /></td>
@@ -1229,6 +1295,7 @@ function renderLineas() {
       <td class="actions"><button class="icon-btn" data-del="transporte" data-i="${i}" title="Quitar">✕</button></td></tr>`;
   });
   $('#tTrans').innerHTML = h + '</tbody>';
+  pintarPreciosCombustible();
   $('#stTrans').textContent = eur(c.transTotal);
 
   renderResumen();
@@ -1284,6 +1351,7 @@ editor.addEventListener('input', (e) => {
     if (t.type === 'checkbox') line[k] = t.checked;
     else if (t.type === 'number') line[k] = k === 'dur' && t.dataset.l === 'materiales' ? optNum(t.value) : num(t.value);
     else line[k] = t.value;
+    if (t.dataset.l === 'transporte' && k === 'combustible') line.precioLitro = precioLitroHoy(line.combustible);
     if (t.dataset.l === 'personal' && k === 'unidad') {
       // al cambiar unidad, proponer la tarifa por defecto del puesto
       const r = DB.roles.find((x) => x.nombre === line.rol);
@@ -1336,9 +1404,15 @@ function renderLineasKeepFocus() {
   if (el) {
     el.focus();
     try {
-      if (sel.pos != null) el.setSelectionRange(sel.pos, sel.pos);
+      if (el.type === 'number') {
+        // los campos numéricos no admiten mover el cursor: se cambia un instante a texto para dejarlo al final
+        const n = el.value.length;
+        el.type = 'text';
+        el.setSelectionRange(n, n);
+        el.type = 'number';
+      } else if (sel.pos != null) el.setSelectionRange(sel.pos, sel.pos);
     } catch (_) {
-      /* inputs numéricos no soportan selección */
+      /* sin selección posible */
     }
   }
 }
@@ -1383,14 +1457,28 @@ editor.addEventListener('click', (e) => {
     }
   }
   if (act === 'add-km') {
-    p.transporte.push({ concepto: 'Desplazamiento (ida y vuelta)', cantidad: 0, unidad: 'km', precio: num(DB.ajustes.precioKm) });
+    p.transporte.push({
+      tipo: 'combustible', concepto: 'Combustible (ida y vuelta)', cantidad: 0, unidad: 'km',
+      combustible: 'gasoleo', consumo: num(DB.ajustes.consumo) || 6, precioLitro: precioLitroHoy('gasoleo'),
+    });
     save();
     renderLineas();
+    const kms = $$('#tTrans input[data-k=cantidad]');
+    if (kms.length) kms[kms.length - 1].select();
   }
   if (act === 'add-trans') {
     p.transporte.push({ concepto: 'Transporte de material', cantidad: 1, unidad: 'servicio', precio: 0 });
     save();
     renderLineas();
+  }
+  if (act === 'comb-hoy') {
+    actualizarPreciosCombustible(true).then(() => {
+      p.transporte.forEach((t) => {
+        if (t.tipo === 'combustible') t.precioLitro = precioLitroHoy(t.combustible);
+      });
+      save();
+      renderLineas();
+    });
   }
   if (act === 'pdf') exportarPdf(p);
   if (act === 'imprimir') imprimirPresupuesto(p);
@@ -1513,7 +1601,11 @@ function htmlPresupuesto(p) {
     .map((r) => `<tr><td>${esc(r.rol)}</td><td class="n">${fmtNum(r.personas)}</td><td class="n">${eur(r.tarifa)}/${r.unidad === 'horas' ? 'h' : 'día'}</td><td class="n">${fmtNum(r.dur)} ${unidadTxt(r.unidad, num(r.dur))}</td><td class="n">${eur(r.total)}</td></tr>`)
     .join('');
   const transRows = c.transporte
-    .map((t) => `<tr><td>${esc(t.concepto)}</td><td class="n">${fmtNum(t.cantidad)} ${esc(t.unidad)}</td><td class="n">${eur(t.precio)}</td><td></td><td class="n">${eur(t.total)}</td></tr>`)
+    .map((t) =>
+      t.tipo === 'combustible'
+        ? `<tr><td>${esc(t.concepto)}<br/><small>${t.combustible === 'gasolina' ? 'Gasolina' : 'Gasóleo'} · ${fmtNum(t.consumo)} L/100 km · ${fmtNum(t.litros)} L</small></td><td class="n">${fmtNum(t.cantidad)} km</td><td class="n">${fmtLitro(t.precioLitro)}/L</td><td></td><td class="n">${eur(t.total)}</td></tr>`
+        : `<tr><td>${esc(t.concepto)}</td><td class="n">${fmtNum(t.cantidad)} ${esc(t.unidad)}</td><td class="n">${eur(t.precio)}</td><td></td><td class="n">${eur(t.total)}</td></tr>`
+    )
     .join('');
 
   const empresa = [a.cif && 'NIF: ' + a.cif, a.direccion, a.telefono, a.email, a.web].filter(Boolean).map(esc).join('<br/>');
@@ -2365,3 +2457,4 @@ async function arrancar() {
   } else render();
 }
 arrancar();
+setTimeout(() => actualizarPreciosCombustible(), 4000);
