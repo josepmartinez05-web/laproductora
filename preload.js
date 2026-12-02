@@ -1,6 +1,17 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+const argEmu = (process.argv || []).find((a) => a.startsWith('--lp-emulador='));
+const emulador = argEmu
+  ? (([host, auth, firestore]) => ({
+      host,
+      auth: +auth,
+      firestore: +firestore,
+      config: { apiKey: 'demo-key', authDomain: 'demo-laproductora.firebaseapp.com', projectId: 'demo-laproductora' },
+    }))(argEmu.split('=')[1].split(':'))
+  : null;
+
 contextBridge.exposeInMainWorld('api', {
+  emulador,
   load: () => ipcRenderer.invoke('data:load'),
   save: (data) => ipcRenderer.invoke('data:save', data),
   shareInfo: () => ipcRenderer.invoke('share:info'),

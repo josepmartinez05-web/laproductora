@@ -210,6 +210,10 @@ let externoPendiente = false;
 const modalAbierto = () => !$('#modalBg').classList.contains('hidden');
 async function aplicarExterno() {
   externoPendiente = false;
+  if (modoNube) {
+    render();
+    return;
+  }
   try {
     const d = await window.api.load();
     if (!d) return;
@@ -222,6 +226,7 @@ async function aplicarExterno() {
 }
 if (hasApi && window.api.onDatosExternos) {
   window.api.onDatosExternos(() => {
+    if (modoNube) return; // con cuentas, la sincronización la hace la nube
     // si estás editando, se aplica al terminar (y al guardar se unen los cambios de los dos)
     if (modalAbierto() || saveTimer) externoPendiente = true;
     else aplicarExterno();
@@ -237,6 +242,12 @@ function save() {
 async function saveNow() {
   saveTimer = null;
   try {
+    if (modoNube) {
+      Cloud.guardar(DB);
+      $('#saveStatus').textContent = '☁️ Guardado en la nube';
+      if (externoPendiente && !modalAbierto()) aplicarExterno();
+      return;
+    }
     if (hasApi) {
       const unidos = await window.api.save(DB);
       if (unidos) {
@@ -1889,6 +1900,8 @@ function preguntarModoCarpeta(carpeta) {
 
 function renderAjustes() {
   renderCompartir();
+  pintarCuenta();
+  renderUsuarios();
   $$('[data-set]').forEach((el) => {
     el.value = DB.ajustes[el.dataset.set] ?? '';
   });
@@ -2085,5 +2098,270 @@ if (hasApi && window.api.appVersion) {
   });
 }
 
+// =========================================================
+// CUENTAS (modo nube)
+// =========================================================
+let modoNube = false;
+let soyAdmin = false;
+let miembros = null;
+
+const escribiendo = () => {
+  const a = document.activeElement;
+  return a && a.matches && a.matches('#main input, #main textarea, #main select');
+};
+// Cuando otra persona cambia algo: redibujar sin interrumpir lo que estás haciendo
+let avisoRemoto = 0;
+function alCambioRemoto(tipo, data) {
+  if (tipo === 'miembros') {
+    const yo = Cloud.email();
+    if (!data || !(data.emails || []).includes(yo)) {
+      sinAcceso(yo);
+      return;
+    }
+    miembros = data;
+    soyAdmin = (data.admins || []).includes(yo);
+    if (currentView === 'ajustes') renderUsuarios();
+    return;
+  }
+  if (modalAbierto() || saveTimer || escribiendo()) externoPendiente = true;
+  else render();
+  if (Date.now() - avisoRemoto > 4000) {
+    avisoRemoto = Date.now();
+    toast('🔄 Datos actualizados por otro usuario');
+  }
+}
+document.addEventListener('focusout', () =>
+  setTimeout(() => {
+    if (externoPendiente && !modalAbierto() && !saveTimer && !escribiendo()) aplicarExterno();
+  }, 300)
+);
+
+function pantallaLogin(estado, msg) {
+  $('#login').classList.remove('hidden');
+  $('#loginCampos').classList.toggle('hidden', estado !== 'form');
+  $('#loginCargando').classList.toggle('hidden', estado !== 'cargando');
+  $('#loginSinAcceso').classList.toggle('hidden', estado !== 'sinacceso');
+  const err = $('#loginError');
+  err.classList.toggle('hidden', !msg);
+  err.classList.remove('login-ok');
+  err.innerHTML = msg || '';
+  if (estado === 'form') setTimeout(() => ($('#loginEmail').value ? $('#loginPw') : $('#loginEmail')).focus(), 50);
+}
+const ocultarLogin = () => $('#login').classList.add('hidden');
+
+async function sinAcceso(correo) {
+  modoNube = false;
+  Cloud.parar();
+  $('#loginSinAccesoEmail').textContent = correo || '';
+  pantallaLogin('sinacceso');
+}
+
+function pintarCuenta() {
+  const box = $('#cuentaBox');
+  box.classList.toggle('hidden', !modoNube);
+  if (modoNube)
+    box.innerHTML = `<span class="nube">☁️ Conectado</span><br/>${esc(Cloud.email())}${soyAdmin ? ' · admin' : ''}<br/><button id="btnLogout">Cerrar sesión</button>`;
+  $('#panelUsuarios').classList.toggle('hidden', !modoNube);
+  $('#panelCompartir').classList.toggle('hidden', modoNube);
+}
+
+// Primera vez con la nube vacía: subir los datos de este ordenador o empezar de cero
+function preguntarSubida() {
+  const nm = DB.materiales.length;
+  const np = DB.presupuestos.length;
+  return new Promise((resolve) => {
+    openModal(
+      `<h2>☁️ La cuenta todavía no tiene datos</h2>
+      <p>Este ordenador tiene <strong>${nm}</strong> material${nm === 1 ? '' : 'es'} y <strong>${np}</strong> presupuesto${np === 1 ? '' : 's'}.
+      ¿Quieres subirlos a la cuenta para que los vean todos los usuarios?</p>
+      <div class="modal-foot">
+        <button class="btn" data-r="vacio">Empezar vacío</button>
+        <button class="btn primary" data-r="subir">☁️ Subir mis datos</button>
+      </div>`,
+      (root) =>
+        $$('[data-r]', root).forEach((b) =>
+          b.addEventListener('click', () => {
+            closeModal();
+            resolve(b.dataset.r);
+          })
+        )
+    );
+  });
+}
+
+async function entrarNube() {
+  pantallaLogin('cargando');
+  try {
+    const acc = await Cloud.comprobarAcceso();
+    if (!acc.acceso) return sinAcceso(Cloud.email());
+    soyAdmin = acc.admin;
+    miembros = acc.miembros;
+    const datos = await Cloud.cargar();
+    if (datos) setDB(datos);
+    else if (soyAdmin) {
+      ocultarLogin();
+      const r = await preguntarSubida();
+      if (r === 'vacio') {
+        const def = DEFAULT_DATA();
+        def.materiales = [];
+        def.ajustes = { ...def.ajustes, ...DB.ajustes };
+        DB = def;
+      }
+      modoNube = true;
+      await Cloud.guardar(DB);
+      toast(r === 'subir' ? '☁️ Datos subidos a la cuenta' : 'Cuenta preparada');
+    } else {
+      const def = DEFAULT_DATA();
+      def.materiales = [];
+      DB = def;
+    }
+    modoNube = true;
+    Cloud.escuchar(() => DB, alCambioRemoto);
+    ocultarLogin();
+    pintarCuenta();
+    render();
+  } catch (e) {
+    console.error(e);
+    modoNube = false;
+    pantallaLogin('form', '⚠️ ' + esc(Cloud.mensajeError(e)));
+  }
+}
+
+async function cerrarSesion() {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    await saveNow();
+  }
+  modoNube = false;
+  await Cloud.logout();
+}
+
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#loginBtn');
+  btn.disabled = true;
+  btn.textContent = 'Entrando…';
+  try {
+    await Cloud.login($('#loginEmail').value, $('#loginPw').value);
+    $('#loginPw').value = '';
+  } catch (err) {
+    pantallaLogin('form', esc(Cloud.mensajeError(err)));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Entrar';
+  }
+});
+$('#loginOlvido').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const correo = $('#loginEmail').value.trim();
+  if (!correo) return pantallaLogin('form', 'Escribe tu correo y vuelve a pulsar “¿Has olvidado la contraseña?”.');
+  try {
+    await Cloud.recuperar(correo);
+    pantallaLogin('form', `Te hemos enviado un correo a <strong>${esc(correo)}</strong> para crear una contraseña nueva.`);
+    $('#loginError').classList.add('login-ok');
+  } catch (err) {
+    pantallaLogin('form', esc(Cloud.mensajeError(err)));
+  }
+});
+$('#loginSalir').addEventListener('click', () => Cloud.logout());
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'btnLogout' || e.target.id === 'btnLogout2') {
+    if (confirm('¿Cerrar sesión en este ordenador?')) cerrarSesion();
+  }
+});
+
+// ---- Ajustes: mi cuenta y usuarios ----
+function renderUsuarios() {
+  if (!modoNube) return;
+  $('#miCuenta').innerHTML = `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>☁️ Has iniciado sesión como <strong>${esc(Cloud.email())}</strong>${soyAdmin ? ' (administrador)' : ''}. Los datos se guardan en la nube y se comparten con todos los usuarios.</span></div>`;
+  $('#adminUsuarios').classList.toggle('hidden', !soyAdmin);
+  if (!soyAdmin || !miembros) return;
+  const yo = Cloud.email();
+  const admins = miembros.admins || [];
+  $('#tablaMiembros').innerHTML =
+    `<thead><tr><th>Correo</th><th>Rol</th><th></th></tr></thead><tbody>` +
+    (miembros.emails || [])
+      .map((em) => {
+        const esAdm = admins.includes(em);
+        return `<tr><td><strong>${esc(em)}</strong>${em === yo ? ' <span class="muted">(tú)</span>' : ''}</td>
+        <td>${esAdm ? '<span class="tag good">Administrador</span>' : '<span class="tag">Usuario</span>'}</td>
+        <td class="actions">${
+          em === yo
+            ? ''
+            : `<button class="btn small" data-adm="${esc(em)}" data-si="${esAdm ? '' : '1'}">${esAdm ? 'Quitar admin' : 'Hacer admin'}</button>
+               <button class="btn small danger" data-quitar="${esc(em)}">Quitar acceso</button>`
+        }</td></tr>`;
+      })
+      .join('') +
+    '</tbody>';
+}
+
+$('#tablaMiembros').addEventListener('click', async (e) => {
+  const q = e.target.closest('[data-quitar]');
+  const a = e.target.closest('[data-adm]');
+  try {
+    if (q && confirm(`¿Quitar el acceso a ${q.dataset.quitar}? Ya no podrá ver ni editar los datos.`)) {
+      await Cloud.quitarMiembro(q.dataset.quitar);
+      toast('Acceso quitado');
+    }
+    if (a) {
+      await Cloud.setAdmin(a.dataset.adm, !!a.dataset.si);
+      toast('Rol actualizado');
+    }
+  } catch (err) {
+    alert(Cloud.mensajeError(err));
+  }
+});
+$('#btnNuevoUsuario').addEventListener('click', async () => {
+  const correo = $('#nuevoEmail').value.trim().toLowerCase();
+  const pw = $('#nuevoPw').value;
+  if (!/^\S+@\S+\.\S+$/.test(correo)) return alert('Escribe un correo válido.');
+  if (pw.length < 6) return alert('La contraseña inicial debe tener al menos 6 caracteres.');
+  if (miembros && (miembros.emails || []).includes(correo)) return alert('Ese correo ya tiene acceso.');
+  const btn = $('#btnNuevoUsuario');
+  btn.disabled = true;
+  try {
+    const r = await Cloud.crearUsuario(correo, pw);
+    $('#nuevoEmail').value = '';
+    $('#nuevoPw').value = '';
+    alert(
+      r.yaExistia
+        ? `${correo} ya tenía cuenta: ahora tiene acceso a los datos con su contraseña de siempre.`
+        : `Usuario creado.\n\nPásale estos datos:\nCorreo: ${correo}\nContraseña: ${pw}\n\nPuede cambiar la contraseña en Ajustes → Mi cuenta.`
+    );
+  } catch (err) {
+    alert('No se ha podido crear el usuario: ' + Cloud.mensajeError(err));
+  } finally {
+    btn.disabled = false;
+  }
+});
+$('#btnCambiarPw').addEventListener('click', async () => {
+  const act = $('#pwActual').value;
+  const nueva = $('#pwNueva').value;
+  if (!act || !nueva) return alert('Escribe la contraseña actual y la nueva.');
+  try {
+    await Cloud.cambiarPassword(act, nueva);
+    $('#pwActual').value = '';
+    $('#pwNueva').value = '';
+    toast('🔑 Contraseña cambiada');
+  } catch (err) {
+    alert(Cloud.mensajeError(err));
+  }
+});
+
 // ---------- Arranque ----------
-loadData().then(render);
+async function arrancar() {
+  await loadData(); // datos de este ordenador (sin cuenta, o para subirlos la primera vez)
+  if (Cloud.disponible() && Cloud.init()) {
+    pantallaLogin('cargando');
+    Cloud.onAuth((u) => {
+      if (u) entrarNube();
+      else {
+        modoNube = false;
+        pintarCuenta();
+        pantallaLogin('form');
+      }
+    });
+  } else render();
+}
+arrancar();

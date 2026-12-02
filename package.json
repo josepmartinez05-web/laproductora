@@ -1,13 +1,14 @@
 {
   "name": "laproductora",
   "productName": "LaProductora",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "LaProductora: inventario de material audiovisual, comparativa con la competencia y presupuestos",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dist:win": "electron-builder --win",
-    "dist:mac": "electron-builder --mac"
+    "dist:mac": "electron-builder --mac",
+    "build:firebase": "esbuild cloud/firebase-entry.js --bundle --format=iife --global-name=FB --minify --target=chrome120 --outfile=src/vendor/firebase.js"
   },
   "build": {
     "appId": "com.laproductora.presupuestos",
@@ -75,7 +76,9 @@
   },
   "devDependencies": {
     "electron": "^45.6.0",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.4.0"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"

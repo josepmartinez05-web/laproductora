@@ -1,0 +1,41 @@
+rules_version = '2';
+// Reglas de seguridad de LaProductora.
+// Solo las cuentas que están en config/miembros.emails pueden ver o cambiar datos.
+// Solo los administradores (config/miembros.admins) pueden añadir o quitar usuarios.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function correo() {
+      return request.auth.token.email.lower();
+    }
+    function miembros() {
+      return get(/databases/$(database)/documents/config/miembros).data;
+    }
+    function esMiembro() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/config/miembros)
+        && correo() in miembros().emails;
+    }
+    function esAdmin() {
+      return esMiembro() && correo() in miembros().admins;
+    }
+
+    match /config/miembros {
+      allow read: if request.auth != null && (resource == null || correo() in resource.data.emails);
+      // La primera persona que entra queda como administradora
+      allow create: if request.auth != null
+        && request.resource.data.emails == [correo()]
+        && request.resource.data.admins == [correo()];
+      allow update: if esAdmin();
+      allow delete: if false;
+    }
+    match /config/ajustes {
+      allow read, write: if esMiembro();
+    }
+    match /materiales/{id} {
+      allow read, write: if esMiembro();
+    }
+    match /presupuestos/{id} {
+      allow read, write: if esMiembro();
+    }
+  }
+}

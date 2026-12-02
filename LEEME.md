@@ -80,7 +80,28 @@ Los datos se guardan automáticamente en tu ordenador:
 - Windows: `%APPDATA%\LaProductora\datos.json`
 - Mac: `~/Library/Application Support/LaProductora/datos.json`
 
-### 🔄 Usar la app en varios ordenadores con los mismos datos
+### 👥 Cuentas: todos ven el mismo material y presupuestos (recomendado)
+Cada persona entra con **su correo y su contraseña**. Todos ven el mismo material, presupuestos y ajustes,
+y los cambios aparecen en los demás ordenadores al momento (sin Drive). Sin conexión también funciona:
+los cambios se envían al volver internet.
+
+- **La primera persona que entra queda como administradora** y se le pregunta si quiere subir sus datos.
+- El administrador da de alta a los demás en *Ajustes → Usuarios*: correo + contraseña inicial.
+  Desde ahí también puede quitar el acceso o hacer administrador a otra persona.
+- Cada usuario puede cambiar su contraseña en *Ajustes → Mi cuenta*, o usar "¿Has olvidado la contraseña?".
+
+Configuración (una sola vez, la hace el desarrollador):
+1. En https://console.firebase.google.com crea un proyecto.
+2. *Authentication → Método de inicio de sesión →* activa **Correo electrónico/contraseña**.
+3. *Firestore Database → Crear base de datos* (ubicación europea, p. ej. `eur3`).
+4. *Firestore → Reglas*: pega el contenido de `firestore.rules` y pulsa **Publicar**.
+5. *Configuración del proyecto → Tus apps → Web (</>)*: copia el bloque `firebaseConfig`
+   en `src/firebase-config.js` y publica una versión nueva.
+
+Si `src/firebase-config.js` está en `null`, la app funciona sin cuentas (datos solo en el ordenador o
+con la carpeta compartida de abajo).
+
+### 🔄 Alternativa: carpeta compartida (Drive/OneDrive/Dropbox)
 1. Instala LaProductora en cada ordenador.
 2. Ten una carpeta de **Google Drive, OneDrive o Dropbox** sincronizada en todos ellos
    (por ejemplo `Google Drive/LaProductora`).
@@ -98,6 +119,7 @@ tus materiales y presupuestos se copian automáticamente. Después puedes borrar
 ```bash
 npm install
 npm start          # ejecutar en modo desarrollo
+npm run build:firebase   # regenerar src/vendor/firebase.js
 npm run dist:win   # generar instalador de Windows (en Windows)
 npm run dist:mac   # generar app Mac (en Mac)
 ```

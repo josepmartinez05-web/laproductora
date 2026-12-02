@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com http://127.0.0.1:* http://localhost:*;" />
   <title>LaProductora</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -15,7 +15,7 @@
       <button class="nav-btn" data-view="presupuestos">🧾 Presupuestos</button>
       <button class="nav-btn" data-view="ajustes">⚙️ Ajustes</button>
     </nav>
-    <div class="sidebar-foot"><div id="updAviso" class="upd-aviso hidden"></div><div id="saveStatus">Guardado</div><div id="appVersion" class="ver"></div></div>
+    <div class="sidebar-foot"><div id="cuentaBox" class="cuenta hidden"></div><div id="updAviso" class="upd-aviso hidden"></div><div id="saveStatus">Guardado</div><div id="appVersion" class="ver"></div></div>
   </aside>
 
   <main id="main">
@@ -82,7 +82,32 @@
           <button class="btn primary hidden" id="btnUpdInstalar">Reiniciar y actualizar</button>
         </div>
       </div>
-      <div class="panel">
+      <div class="panel hidden" id="panelUsuarios">
+        <h2>👤 Mi cuenta</h2>
+        <div id="miCuenta"></div>
+        <div class="form-grid" style="margin-top:12px">
+          <label>Contraseña actual<input type="password" id="pwActual" autocomplete="current-password" /></label>
+          <label>Nueva contraseña<input type="password" id="pwNueva" autocomplete="new-password" placeholder="mínimo 6 caracteres" /></label>
+        </div>
+        <div class="row">
+          <button class="btn" id="btnCambiarPw">🔑 Cambiar contraseña</button>
+          <button class="btn danger" id="btnLogout2">Cerrar sesión</button>
+        </div>
+        <div id="adminUsuarios" class="hidden">
+          <div class="section-title" style="margin-top:22px">👥 Usuarios con acceso</div>
+          <p class="muted">Todas estas cuentas ven y editan el mismo material y presupuestos. Los administradores pueden añadir y quitar usuarios.</p>
+          <div class="table-wrap"><table class="grid" id="tablaMiembros"></table></div>
+          <div class="section-title">Dar de alta a una persona</div>
+          <div class="form-grid">
+            <label>Correo<input type="email" id="nuevoEmail" placeholder="persona@correo.com" /></label>
+            <label>Contraseña inicial<input type="text" id="nuevoPw" placeholder="mínimo 6 caracteres" /></label>
+          </div>
+          <div class="row"><button class="btn primary" id="btnNuevoUsuario">+ Crear usuario</button></div>
+          <p class="muted" style="font-size:12px">Pásale su correo y la contraseña inicial. Luego puede cambiarla en <em>Ajustes → Mi cuenta</em>.</p>
+        </div>
+      </div>
+
+      <div class="panel" id="panelCompartir">
         <h2>🔄 Compartir datos entre ordenadores</h2>
         <p class="muted">Para que <strong>todos los ordenadores</strong> donde tengas LaProductora vean el mismo material y presupuestos:
           elige una carpeta de <strong>Google Drive, OneDrive o Dropbox</strong> que esté sincronizada en todos ellos,
@@ -147,11 +172,35 @@
     </section>
   </main>
 
+  <!-- Inicio de sesión -->
+  <div class="login hidden" id="login">
+    <form class="login-box" id="loginForm">
+      <img src="logo.png" alt="" class="login-logo" />
+      <h1>LaProductora</h1>
+      <p class="muted" id="loginMsg">Inicia sesión para ver el material y los presupuestos.</p>
+      <div id="loginCampos">
+        <label>Correo<input type="email" id="loginEmail" autocomplete="username" required /></label>
+        <label>Contraseña<input type="password" id="loginPw" autocomplete="current-password" required /></label>
+        <div class="login-error hidden" id="loginError"></div>
+        <button type="submit" class="btn primary login-btn" id="loginBtn">Entrar</button>
+        <a href="#" id="loginOlvido">¿Has olvidado la contraseña?</a>
+      </div>
+      <div id="loginCargando" class="hidden"><div class="spinner"></div><p class="muted">Cargando datos…</p></div>
+      <div id="loginSinAcceso" class="hidden">
+        <div class="login-error">Tu cuenta (<strong id="loginSinAccesoEmail"></strong>) no tiene acceso a los datos de LaProductora.<br/>Pide al administrador que te añada.</div>
+        <button type="button" class="btn login-btn" id="loginSalir">Usar otra cuenta</button>
+      </div>
+    </form>
+  </div>
+
   <!-- Modal -->
   <div class="modal-bg hidden" id="modalBg">
     <div class="modal" id="modal"></div>
   </div>
 
+  <script src="vendor/firebase.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="cloud.js"></script>
   <script src="logo-data.js"></script>
   <script src="app.js"></script>
 </body>

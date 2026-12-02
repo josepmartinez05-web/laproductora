@@ -99,6 +99,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      // Solo para pruebas: LP_EMULADOR=host:puertoAuth:puertoFirestore usa el emulador de Firebase
+      additionalArguments: process.env.LP_EMULADOR ? ['--lp-emulador=' + process.env.LP_EMULADOR] : [],
     },
   });
   win.setMenuBarVisibility(false);
