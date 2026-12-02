@@ -885,6 +885,17 @@ function asegurarCampos(p) {
   if (!Array.isArray(p.retransmision)) p.retransmision = retransDefecto();
   if (!p.cableadoModo) p.cableadoModo = 'tarifa';
   if (p.cableadoPrecio == null) p.cableadoPrecio = 0;
+  let cambio = false;
+  (p.transporte || []).forEach((t) => {
+    if (!t.tipo && String(t.unidad || '').trim().toLowerCase() === 'km') {
+      t.tipo = 'combustible';
+      t.combustible = 'gasoleo';
+      t.consumo = num(DB.ajustes.consumo) || 6;
+      t.precioLitro = precioLitroHoy('gasoleo');
+      cambio = true;
+    }
+  });
+  return cambio;
 }
 // Un material es "cable" si su categoría es Cables
 function esCable(l) {
@@ -1065,7 +1076,7 @@ function renderEditor() {
     editingId = null;
     return renderListaPresupuestos();
   }
-  asegurarCampos(p);
+  if (asegurarCampos(p)) save();
   $('#presLista').classList.add('hidden');
   const ed = $('#presEditor');
   ed.classList.remove('hidden');
@@ -1270,7 +1281,7 @@ function renderLineas() {
   $('#stPers').textContent = eur(c.persTotal);
 
   // Transporte
-  h = `<thead><tr><th>Concepto</th><th class="num">Cantidad</th><th>Unidad</th><th class="num">Precio unit.</th><th class="num">Importe</th><th></th></tr></thead><tbody>`;
+  h = `<thead><tr><th>Concepto</th><th class="num">Cantidad</th><th>Unidad</th><th class="num">Precio</th><th class="num">Importe</th><th></th></tr></thead><tbody>`;
   if (!c.transporte.length) h += `<tr><td colspan="6" class="empty">Sin transporte.</td></tr>`;
   c.transporte.forEach((t, i) => {
     if (t.tipo === 'combustible') {
@@ -1281,8 +1292,8 @@ function renderLineas() {
           <option value="gasoleo"${t.combustible !== 'gasolina' ? ' selected' : ''}>⛽ Gasóleo</option>
           <option value="gasolina"${t.combustible === 'gasolina' ? ' selected' : ''}>⛽ Gasolina</option></select>
         <div class="muted small"><input type="number" min="0" step="0.1" data-l="transporte" data-i="${i}" data-k="consumo" value="${esc(t.consumo)}" style="width:58px" title="Consumo del vehículo" /> L/100 km</div></td>
-      <td class="num"><input type="number" min="0" step="0.001" data-l="transporte" data-i="${i}" data-k="precioLitro" value="${esc(t.precioLitro)}" title="Precio del litro" /><div class="muted small">€/litro · ${fmtNum(t.litros)} L</div></td>
-      <td class="num"><strong>${eur(t.total)}</strong></td>
+      <td class="num"><input type="number" min="0" step="0.001" data-l="transporte" data-i="${i}" data-k="precioLitro" value="${esc(t.precioLitro)}" title="Precio del litro" /><div class="muted small">€ por litro de ${t.combustible === 'gasolina' ? 'gasolina' : 'gasóleo'}</div></td>
+      <td class="num"><strong>${eur(t.total)}</strong><div class="muted small">${fmtNum(t.cantidad)} km × ${fmtNum(t.consumo)} L/100 km = ${fmtNum(t.litros)} L</div></td>
       <td class="actions"><button class="icon-btn" data-del="transporte" data-i="${i}" title="Quitar">✕</button></td></tr>`;
       return;
     }

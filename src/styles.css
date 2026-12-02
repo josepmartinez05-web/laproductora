@@ -214,4 +214,6 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
 .comb-hoy { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; margin: 0 0 8px; }
 .fila-comb select { width: 120px; }
 .fila-comb .small { font-size: 11px; margin-top: 2px; }
-#tTrans td:first-child input { min-width: 190px; }
+#tTrans td:first-child input { width: 100%; min-width: 0; }
+.fila-comb td .small { white-space: normal; }
+#tTrans .fila-comb td:nth-child(5) .small { max-width: 130px; margin-left: auto; }
