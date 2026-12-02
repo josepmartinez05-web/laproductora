@@ -1,0 +1,24 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  load: () => ipcRenderer.invoke('data:load'),
+  save: (data) => ipcRenderer.invoke('data:save', data),
+  shareInfo: () => ipcRenderer.invoke('share:info'),
+  shareElegir: () => ipcRenderer.invoke('share:elegir'),
+  shareActivar: (carpeta, modo, datosActuales) => ipcRenderer.invoke('share:activar', { carpeta, modo, datosActuales }),
+  shareDesactivar: (datosActuales) => ipcRenderer.invoke('share:desactivar', datosActuales),
+  shareAbrir: () => ipcRenderer.invoke('share:abrir'),
+  onDatosExternos: (fn) => ipcRenderer.on('data:externo', () => fn()),
+  exportBackup: (data) => ipcRenderer.invoke('backup:export', data),
+  importBackup: () => ipcRenderer.invoke('backup:import'),
+  searchImages: (q) => ipcRenderer.invoke('image:search', q),
+  fetchImage: (url) => ipcRenderer.invoke('image:fetch', url),
+  openExternal: (url) => ipcRenderer.invoke('open:external', url),
+  printDoc: (html, titulo) => ipcRenderer.invoke('doc:print', { html, titulo }),
+  appVersion: () => ipcRenderer.invoke('app:version'),
+  updateEstado: () => ipcRenderer.invoke('update:estado'),
+  updateBuscar: () => ipcRenderer.invoke('update:buscar'),
+  updateInstalar: () => ipcRenderer.invoke('update:instalar'),
+  onUpdateEstado: (fn) => ipcRenderer.on('update:estado', (_e, est) => fn(est)),
+  exportPdf: (html, fileName) => ipcRenderer.invoke('pdf:export', { html, fileName }),
+});

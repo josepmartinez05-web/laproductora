@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;" />
+  <title>LaProductora</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><img src="logo.png" alt="" /><span>LaProductora<small>Material y presupuestos</small></span></div>
+    <nav>
+      <button class="nav-btn active" data-view="inventario">📦 Inventario</button>
+      <button class="nav-btn" data-view="competencia">📊 Competencia</button>
+      <button class="nav-btn" data-view="presupuestos">🧾 Presupuestos</button>
+      <button class="nav-btn" data-view="ajustes">⚙️ Ajustes</button>
+    </nav>
+    <div class="sidebar-foot"><div id="updAviso" class="upd-aviso hidden"></div><div id="saveStatus">Guardado</div><div id="appVersion" class="ver"></div></div>
+  </aside>
+
+  <main id="main">
+    <!-- INVENTARIO -->
+    <section class="view active" id="view-inventario">
+      <header class="view-head">
+        <h1>Inventario de material</h1>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="btnDossier">📘 Dossier PDF para clientes</button>
+          <button class="btn primary" id="btnNuevoMaterial">+ Añadir material</button>
+        </div>
+      </header>
+      <div class="banner hidden" id="invSinFoto"></div>
+      <div class="toolbar">
+        <input type="search" id="invBuscar" placeholder="Buscar por nombre, marca o notas…" />
+        <select id="invCategoria"></select>
+        <span class="muted" id="invResumen"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="grid" id="tablaInventario"></table>
+      </div>
+    </section>
+
+    <!-- COMPETENCIA -->
+    <section class="view" id="view-competencia">
+      <header class="view-head">
+        <h1>Mis precios vs. competencia</h1>
+      </header>
+      <p class="muted">Compara tu precio de alquiler con el precio estimado de la competencia. <span class="tag good">verde</span> = eres más barato · <span class="tag bad">rojo</span> = eres más caro · Haz doble clic en un precio para editarlo.</p>
+      <div class="cards" id="compCards"></div>
+      <div class="toolbar">
+        <input type="search" id="compBuscar" placeholder="Buscar…" />
+        <select id="compCategoria"></select>
+      </div>
+      <div class="table-wrap">
+        <table class="grid" id="tablaCompetencia"></table>
+      </div>
+    </section>
+
+    <!-- PRESUPUESTOS -->
+    <section class="view" id="view-presupuestos">
+      <div id="presLista">
+        <header class="view-head">
+          <h1>Presupuestos</h1>
+          <button class="btn primary" id="btnNuevoPres">+ Nuevo presupuesto</button>
+        </header>
+        <div class="toolbar">
+          <input type="search" id="presBuscar" placeholder="Buscar por cliente, evento o número…" />
+        </div>
+        <div class="table-wrap"><table class="grid" id="tablaPresupuestos"></table></div>
+      </div>
+      <div id="presEditor" class="hidden"></div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="view" id="view-ajustes">
+      <header class="view-head"><h1>Ajustes</h1></header>
+      <div class="panel">
+        <h2>⬆️ Versión y actualizaciones</h2>
+        <p class="muted">La app se actualiza sola: al abrirla comprueba si hay una versión nueva, la descarga y te pregunta si quieres reiniciar.</p>
+        <div id="updEstado" class="banner"></div>
+        <div class="row">
+          <button class="btn" id="btnUpdBuscar">🔍 Buscar actualizaciones ahora</button>
+          <button class="btn primary hidden" id="btnUpdInstalar">Reiniciar y actualizar</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>🔄 Compartir datos entre ordenadores</h2>
+        <p class="muted">Para que <strong>todos los ordenadores</strong> donde tengas LaProductora vean el mismo material y presupuestos:
+          elige una carpeta de <strong>Google Drive, OneDrive o Dropbox</strong> que esté sincronizada en todos ellos,
+          y elige la misma carpeta en cada ordenador. Los cambios aparecen solos en los demás en unos segundos.</p>
+        <div id="compartirEstado"></div>
+        <div class="row">
+          <button class="btn primary" id="btnShareElegir">📁 Elegir carpeta compartida…</button>
+          <button class="btn" id="btnShareAbrir">Abrir carpeta</button>
+          <button class="btn danger" id="btnShareOff">Dejar de compartir</button>
+        </div>
+        <p class="muted" style="font-size:12px;margin-bottom:0">Consejo: evita que dos personas editen <em>el mismo</em> material o presupuesto a la vez.</p>
+      </div>
+      <div class="panel">
+        <h2>Datos de tu empresa (aparecen en el PDF)</h2>
+        <div class="form-grid">
+          <label>Nombre / Empresa<input data-set="empresa" /></label>
+          <label>NIF / CIF<input data-set="cif" /></label>
+          <label>Dirección<input data-set="direccion" /></label>
+          <label>Teléfono<input data-set="telefono" /></label>
+          <label>Email<input data-set="email" /></label>
+          <label>Web<input data-set="web" /></label>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Valores por defecto</h2>
+        <div class="form-grid">
+          <label>IVA (%)<input type="number" step="0.01" data-set="iva" /></label>
+          <label>Validez del presupuesto (días)<input type="number" data-set="validez" /></label>
+          <label>Prefijo de numeración<input data-set="prefijo" /></label>
+          <label>Precio por km de transporte (€)<input type="number" step="0.01" data-set="precioKm" /></label>
+          <label>Fotos del material en el PDF<select data-set="fotosPdf"><option value="si">Sí, mostrar miniaturas</option><option value="no">No</option></select></label>
+        </div>
+        <label class="full">Condiciones / notas al pie del presupuesto<textarea rows="4" data-set="condiciones"></textarea></label>
+      </div>
+      <div class="panel">
+        <h2>Categorías de material</h2>
+        <div id="listaCategorias" class="chips"></div>
+        <div class="row">
+          <input id="nuevaCategoria" placeholder="Nueva categoría…" />
+          <button class="btn" id="btnAddCategoria">Añadir</button>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Puestos de personal (tarifas por defecto)</h2>
+        <div class="table-wrap"><table class="grid" id="tablaRoles"></table></div>
+        <button class="btn" id="btnAddRol">+ Añadir puesto</button>
+      </div>
+      <div class="panel">
+        <h2>📡 Retransmisión (precios por defecto)</h2>
+        <p class="muted">Estos canales aparecen en todos los presupuestos nuevos. En cada presupuesto puedes cambiar el precio o marcarlo como gratis.</p>
+        <div class="table-wrap"><table class="grid" id="tablaRetrans"></table></div>
+        <button class="btn" id="btnAddRetrans">+ Añadir canal</button>
+      </div>
+      <div class="panel">
+        <h2>Copia de seguridad</h2>
+        <p class="muted">Tus datos se guardan automáticamente en este ordenador. Exporta una copia de vez en cuando.</p>
+        <div class="row">
+          <button class="btn" id="btnExport">⬇️ Exportar copia (.json)</button>
+          <button class="btn" id="btnImport">⬆️ Importar copia</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div class="modal-bg hidden" id="modalBg">
+    <div class="modal" id="modal"></div>
+  </div>
+
+  <script src="logo-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
