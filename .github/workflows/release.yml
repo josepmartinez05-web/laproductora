@@ -1,5 +1,7 @@
 # Publica una versión nueva de LaProductora en GitHub Releases.
-# Se lanza al subir una etiqueta del tipo v1.6.0. Las apps instaladas la descargan solas.
+# Se lanza a mano (Actions → Publicar versión) o al subir una etiqueta v*. Las apps instaladas la descargan solas.
+# La release se crea UNA vez con gh y luego se suben los archivos (electron-builder solo construye),
+# para evitar releases duplicadas.
 name: Publicar versión
 
 on:
@@ -13,6 +15,8 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,22 +24,22 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Crear la etiqueta de la versión (si no existe)
+      - name: Crear instalador de Windows
+        run: npx electron-builder --win --publish never
+      - name: Crear la release y subir el instalador
         shell: bash
         run: |
           V="v$(node -p "require('./package.json').version")"
-          if ! git ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null; then
-            git tag "$V"
-            git push origin "$V"
-          fi
-      - name: Crear instalador de Windows y publicarlo
-        run: npx electron-builder --win --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --title "LaProductora $V" --notes "Versión $V" --target "$GITHUB_SHA"
+          gh release upload "$V" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
 
   mac:
     needs: windows
     runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,8 +47,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Crear app de Mac y publicarla
-        run: npx electron-builder --mac --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Crear app de Mac
+        run: npx electron-builder --mac --publish never
+      - name: Subir la app de Mac
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          gh release upload "$V" dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml --clobber
