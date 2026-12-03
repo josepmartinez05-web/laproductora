@@ -52,8 +52,8 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((r) => {
       if (r) return r;
-      if (req.mode === 'navigate') return caches.match('index.html').then((i) => i || fetch(req));
-      return fetch(req);
+      if (req.mode === 'navigate') return caches.match('index.html').then((i) => i || fetch(req, { cache: 'no-cache' }));
+      return fetch(req, { cache: 'no-cache' });
     })
   );
 });

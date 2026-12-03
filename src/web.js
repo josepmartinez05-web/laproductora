@@ -10,19 +10,44 @@
   if (typeof window.api !== 'undefined') return; // escritorio (Electron)
   document.documentElement.classList.add('es-web');
 
-  fetch('version.json', { cache: 'no-store' })
-    .then((r) => r.json())
-    .then((v) => {
-      const el = document.getElementById('appVersion');
-      if (el) el.textContent = 'Versión ' + v.version + ' · web';
-    })
-    .catch(() => {});
+  // Versión de este código (la pone scripts/build-web.js al publicar)
+  const ESTA_VERSION = '__APP_VERSION__';
+  const el = document.getElementById('appVersion');
+  if (el && !ESTA_VERSION.startsWith('__')) el.textContent = 'Versión ' + ESTA_VERSION + ' · web';
+
+  // Si en internet hay una versión más nueva que la que se está usando, forzar la actualización
+  let forzando = false;
+  async function comprobarVersion() {
+    if (forzando || ESTA_VERSION.startsWith('__')) return;
+    try {
+      const v = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json());
+      if (!v.version || v.version === ESTA_VERSION) return;
+      forzando = true;
+      if (typeof toast === 'function') toast('⬆️ Actualizando LaProductora a la versión ' + v.version + '…');
+      const reg = 'serviceWorker' in navigator && (await navigator.serviceWorker.getRegistration());
+      if (reg) await reg.update().catch(() => {});
+      // si en unos segundos no se ha recargado sola, borrar la copia guardada y recargar
+      setTimeout(async () => {
+        try {
+          if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+          if (reg) await reg.unregister();
+        } catch (_) {}
+        location.replace('./?v=' + encodeURIComponent(v.version));
+      }, 6000);
+    } catch (_) {
+      /* sin conexión: seguir con la versión guardada */
+    }
+  }
+  setTimeout(comprobarVersion, 3000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') comprobarVersion();
+  });
 
   if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
 
   const habiaVersion = !!navigator.serviceWorker.controller;
   navigator.serviceWorker
-    .register('sw.js')
+    .register('sw.js', { updateViaCache: 'none' })
     .then((reg) => {
       const comprobar = () => reg.update().catch(() => {});
       // Al volver a abrir la app (o cada 30 min) mira si hay versión nueva

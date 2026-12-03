@@ -14,6 +14,14 @@ fs.cpSync(origen, destino, { recursive: true });
 const sw = path.join(destino, 'sw.js');
 fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8').replace('__VERSION__', version + '-' + Date.now()));
 fs.writeFileSync(path.join(destino, 'version.json'), JSON.stringify({ version }));
+const web = path.join(destino, 'web.js');
+fs.writeFileSync(web, fs.readFileSync(web, 'utf8').replace('__APP_VERSION__', version));
+// Nombres con la versión (?v=) para que el navegador no use archivos viejos guardados
+const idx = path.join(destino, 'index.html');
+fs.writeFileSync(
+  idx,
+  fs.readFileSync(idx, 'utf8').replace(/(src|href)="((?!https?:)[^"?]+\.(?:js|css))"/g, (_, at, f) => `${at}="${f}?v=${version}"`)
+);
 // GitHub Pages: servir los archivos tal cual
 fs.writeFileSync(path.join(destino, '.nojekyll'), '');
 

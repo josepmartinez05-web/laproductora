@@ -1,7 +1,7 @@
 {
   "name": "laproductora",
   "productName": "LaProductora",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "LaProductora: inventario de material audiovisual, comparativa con la competencia y presupuestos",
   "main": "main.js",
   "scripts": {
