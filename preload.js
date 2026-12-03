@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld('api', {
   searchImages: (q) => ipcRenderer.invoke('image:search', q),
   fetchImage: (url) => ipcRenderer.invoke('image:fetch', url),
   preciosCombustible: () => ipcRenderer.invoke('combustible:precios'),
+  leerCalendario: (enlace) => ipcRenderer.invoke('calendario:leer', enlace),
   openExternal: (url) => ipcRenderer.invoke('open:external', url),
   printDoc: (html, titulo) => ipcRenderer.invoke('doc:print', { html, titulo }),
   appVersion: () => ipcRenderer.invoke('app:version'),

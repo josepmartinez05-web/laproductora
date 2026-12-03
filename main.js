@@ -295,6 +295,29 @@ ipcMain.handle('combustible:precios', async () => {
   return { gasoleo, gasolina, fecha };
 });
 
+// ---------- Calendario: hoja de planificación de Google Sheets ----------
+// Se descarga como Excel (así se ven los colores) y se sacan los trabajos marcados en amarillo.
+const calendario = require('./calendario');
+ipcMain.handle('calendario:leer', async (_e, enlace) => {
+  const id = calendario.idHoja(enlace);
+  if (!id) throw new Error('El enlace de la hoja no es válido');
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const r = await net.fetch(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { signal: ctrl.signal });
+    if (r.status === 401 || r.status === 403 || r.status === 404) {
+      throw new Error('No se puede abrir la hoja. Compártela como «Cualquier persona con el enlace: lector».');
+    }
+    if (!r.ok) throw new Error('Google respondió ' + r.status);
+    const tipo = r.headers.get('content-type') || '';
+    if (/text\/html/i.test(tipo)) throw new Error('No se puede abrir la hoja. Compártela como «Cualquier persona con el enlace: lector».');
+    const buf = Buffer.from(await r.arrayBuffer());
+    return await calendario.leerEventos(buf);
+  } finally {
+    clearTimeout(t);
+  }
+});
+
 // Abrir búsqueda de imágenes en el navegador del usuario
 ipcMain.handle('open:external', (_e, url) => {
   if (/^https:\/\//i.test(url)) shell.openExternal(url);

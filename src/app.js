@@ -289,6 +289,7 @@ function render() {
     if (editingId) renderEditor();
     else renderListaPresupuestos();
   }
+  if (currentView === 'calendario') renderCalendario();
   if (currentView === 'ajustes') renderAjustes();
 }
 
@@ -2013,7 +2014,230 @@ function preguntarModoCarpeta(carpeta) {
   });
 }
 
+// =========================================================
+// CALENDARIO (trabajos en amarillo de la hoja de planificación)
+// =========================================================
+const MESES_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS_ES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDe = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const hoyISO = () => isoDe(new Date());
+const fechaLarga = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  const f = new Date(y, m - 1, d);
+  return `${DIAS_ES[f.getDay()]} ${d} de ${MESES_ES[m - 1]}`;
+};
+let calMes = null; // 'YYYY-MM'
+let calDia = null; // 'YYYY-MM-DD'
+let calBuscando = false;
+let calError = '';
+const eventosCal = () => (DB.ajustes.calendario && DB.ajustes.calendario.eventos) || [];
+function claseTipo(t) {
+  t = String(t || '').toUpperCase();
+  if (/BOLO/.test(t)) return 'bolo';
+  if (/ESPOT|SPOT|CÀPSULA|CAPSULA/.test(t)) return 'espot';
+  if (/PODCAST/.test(t)) return 'podcast';
+  if (/DIRECTE|DIRECTO/.test(t)) return 'directe';
+  if (/REPORTATGE|DOCUMENTAL|ESPECIAL/.test(t)) return 'repor';
+  return 'otro';
+}
+const TIPOS_LEYENDA = [['bolo', 'Bolo'], ['espot', 'Espot / càpsula'], ['podcast', 'Podcast'], ['directe', 'Directe'], ['repor', 'Reportatge / documental'], ['otro', 'Otros']];
+// Texto con enlaces que se pueden pulsar
+const conEnlaces = (t) => esc(t).replace(/https?:\/\/[^\s<]+/g, (u) => `<a href="#" data-url="${u}">${u.length > 45 ? u.slice(0, 42) + '…' : u}</a>`);
+function abrirUrl(url) {
+  if (!/^https:\/\//i.test(url)) return;
+  if (hasApi) window.api.openExternal(url);
+  else window.open(url, '_blank', 'noopener');
+}
+function urlMapa(ev) {
+  if (ev.enlace && /maps|goo\.gl/i.test(ev.enlace)) return ev.enlace;
+  const lugar = [String(ev.observaciones || '').split('\n')[0].replace(/https?:\/\/\S+/g, ''), ev.poblacion].filter(Boolean).join(', ');
+  return lugar ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lugar) : '';
+}
+
+// Descarga la hoja (solo en el ordenador) y guarda los trabajos: se comparten con todos por la nube
+async function sincronizarCalendario(manual) {
+  if (!hasApi || !window.api.leerCalendario) {
+    if (manual) toast('📅 El calendario lo actualizan los ordenadores. Aquí ves la última versión.');
+    return;
+  }
+  const enlace = DB.ajustes.calendarioEnlace;
+  if (!enlace) {
+    if (manual) {
+      toast('Pon el enlace de la hoja en Ajustes → Calendario de trabajos');
+      showView('ajustes');
+      $('#calEnlace').focus();
+    }
+    return;
+  }
+  if (calBuscando) return;
+  calBuscando = true;
+  calError = '';
+  if (currentView === 'calendario') renderCalendario();
+  try {
+    const r = await window.api.leerCalendario(enlace);
+    if (JSON.stringify(r.eventos) !== JSON.stringify(eventosCal())) {
+      DB.ajustes.calendario = { eventos: r.eventos, hoja: r.hoja, actualizado: new Date().toISOString() };
+      save();
+    }
+    localStorage.setItem('lp-cal-comprobado', String(Date.now()));
+    if (manual) toast(`📅 Calendario al día: ${r.eventos.length} trabajos en amarillo`);
+  } catch (e) {
+    calError = String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+    if (manual) toast('No se ha podido leer la hoja: ' + calError);
+  } finally {
+    calBuscando = false;
+    if (currentView === 'calendario') renderCalendario();
+    if (currentView === 'ajustes') pintarEstadoCalendario();
+  }
+}
+function pintarEstadoCalendario() {
+  const el = $('#calEstadoAjustes');
+  if (!el) return;
+  const c = DB.ajustes.calendario;
+  el.innerHTML = calBuscando
+    ? '⏳ Leyendo la hoja…'
+    : calError
+    ? `<span style="color:var(--bad)">⚠️ ${esc(calError)}</span>`
+    : c && c.actualizado
+    ? `✅ ${eventosCal().length} trabajos · último cambio ${new Date(c.actualizado).toLocaleString('es-ES')}`
+    : DB.ajustes.calendarioEnlace
+    ? 'Aún no se ha leído la hoja.'
+    : '';
+}
+
+function tarjetaEvento(ev, conFecha) {
+  const mapa = urlMapa(ev);
+  const fila = (ico, et, v) => (v ? `<div class="ev-fila"><span>${ico} ${et}</span><div>${conEnlaces(v)}</div></div>` : '');
+  return `<div class="ev ev-${claseTipo(ev.tipo)}">
+    <div class="ev-top"><span class="ev-tipo">${esc(ev.tipo)}</span>${ev.hora ? `<span class="ev-hora">🕒 ${esc(ev.hora)}</span>` : ''}${conFecha ? `<span class="ev-fecha">${fechaLarga(ev.fecha)}</span>` : ''}</div>
+    <div class="ev-nombre">${esc(ev.nombre || '(sin nombre)')}</div>
+    ${fila('📍', 'Lugar', [ev.poblacion].filter(Boolean).join(''))}
+    ${fila('👤', 'Responsable', ev.responsable)}
+    ${fila('🎥', 'Equipo', ev.equipo)}
+    ${fila('🎒', 'Material', ev.material)}
+    ${fila('📝', 'Observaciones', ev.observaciones)}
+    <div class="ev-acciones">
+      ${mapa ? `<button class="btn small" data-url="${esc(mapa)}">🗺️ Cómo llegar</button>` : ''}
+      <button class="btn small" data-ev-pres="${esc(ev.id)}">🧾 Crear presupuesto</button>
+    </div>
+  </div>`;
+}
+
+function renderCalendario() {
+  const hoy = hoyISO();
+  if (!calMes) calMes = hoy.slice(0, 7);
+  if (!calDia) calDia = hoy;
+  const evs = eventosCal();
+  const porDia = {};
+  evs.forEach((e) => (porDia[e.fecha] = porDia[e.fecha] || []).push(e));
+
+  // Aviso / estado
+  const c = DB.ajustes.calendario;
+  let aviso = '';
+  if (!DB.ajustes.calendarioEnlace && !evs.length)
+    aviso = `<div class="banner">📅 Para ver los bolos, pon el enlace de vuestra hoja de planificación en <a href="#" data-ir-ajustes>Ajustes → Calendario de trabajos</a>.</div>`;
+  else if (calError) aviso = `<div class="banner" style="color:var(--bad)">⚠️ ${esc(calError)}</div>`;
+  else if (calBuscando) aviso = `<div class="muted cal-estado">⏳ Leyendo la hoja…</div>`;
+  else if (c && c.actualizado) aviso = `<div class="muted cal-estado">${evs.length} trabajos · hoja actualizada el ${new Date(c.actualizado).toLocaleString('es-ES')}</div>`;
+  $('#calAviso').innerHTML = aviso;
+  $('#calSync').classList.toggle('hidden', !hasApi);
+
+  // Mes
+  const [y, m] = calMes.split('-').map(Number);
+  $('#calTitulo').textContent = `${MESES_ES[m - 1][0].toUpperCase() + MESES_ES[m - 1].slice(1)} ${y}`;
+  const primero = new Date(y, m - 1, 1);
+  const inicio = new Date(y, m - 1, 1 - ((primero.getDay() + 6) % 7)); // lunes
+  let h = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => `<div class="cal-dow">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i);
+    if (i === 35 && d.getMonth() !== m - 1) break;
+    const iso = isoDe(d);
+    const lista = porDia[iso] || [];
+    const cls = ['cal-dia', d.getMonth() !== m - 1 ? 'fuera' : '', iso === hoy ? 'hoy' : '', iso === calDia ? 'sel' : '', lista.length ? 'con' : ''].join(' ');
+    h += `<button class="${cls}" data-dia="${iso}"><span class="num">${d.getDate()}</span>
+      ${lista
+        .slice(0, 3)
+        .map((e) => `<span class="cal-chip ev-${claseTipo(e.tipo)}" title="${esc(e.tipo + ' · ' + e.nombre)}">${esc(e.tipo)}${e.poblacion ? ' · ' + esc(e.poblacion) : ''}</span>`)
+        .join('')}${lista.length > 3 ? `<span class="cal-mas">+${lista.length - 3}</span>` : ''}</button>`;
+  }
+  $('#calGrid').innerHTML = h;
+  $('#calLeyenda').innerHTML = TIPOS_LEYENDA.map(([k, t]) => `<span><i class="ev-${k}"></i>${t}</span>`).join('');
+
+  // Detalle del día + próximos
+  const delDia = porDia[calDia] || [];
+  const proximos = evs.filter((e) => e.fecha > calDia).slice(0, 8);
+  $('#calDetalle').innerHTML = `
+    <div class="panel"><h2>${calDia === hoy ? 'Hoy, ' : ''}${fechaLarga(calDia)}</h2>
+      ${delDia.length ? delDia.map((e) => tarjetaEvento(e)).join('') : '<p class="muted">No hay trabajos en amarillo este día.</p>'}
+    </div>
+    <div class="panel"><h2>Próximos trabajos</h2>
+      ${proximos.length ? proximos.map((e) => tarjetaEvento(e, true)).join('') : '<p class="muted">No hay más trabajos programados.</p>'}
+    </div>`;
+}
+
+$('#calGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dia]');
+  if (!b) return;
+  calDia = b.dataset.dia;
+  if (calDia.slice(0, 7) !== calMes) calMes = calDia.slice(0, 7);
+  renderCalendario();
+  if (window.innerWidth < 1100) $('#calDetalle').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+const moverMes = (n) => {
+  const [y, m] = calMes.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  calMes = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+  renderCalendario();
+};
+$('#calPrev').addEventListener('click', () => moverMes(-1));
+$('#calNext').addEventListener('click', () => moverMes(1));
+$('#calHoy').addEventListener('click', () => {
+  calDia = hoyISO();
+  calMes = calDia.slice(0, 7);
+  renderCalendario();
+});
+$('#calSync').addEventListener('click', () => sincronizarCalendario(true));
+$('#view-calendario').addEventListener('click', (e) => {
+  const u = e.target.closest('[data-url]');
+  if (u) {
+    e.preventDefault();
+    abrirUrl(u.dataset.url);
+    return;
+  }
+  if (e.target.closest('[data-ir-ajustes]')) {
+    e.preventDefault();
+    showView('ajustes');
+    $('#calEnlace').focus();
+    return;
+  }
+  const p = e.target.closest('[data-ev-pres]');
+  if (p) {
+    const ev = eventosCal().find((x) => x.id === p.dataset.evPres);
+    if (!ev) return;
+    const pres = nuevoPresupuesto();
+    Object.assign(pres, {
+      evento: [ev.tipo, ev.nombre].filter(Boolean).join(' · '),
+      lugar: [ev.poblacion, String(ev.observaciones || '').split('\n')[0].replace(/https?:\/\/\S+/g, '').trim()].filter(Boolean).join(' — '),
+      fechaInicio: ev.fecha,
+      fechaFin: ev.fecha,
+    });
+    save();
+    editingId = pres.id;
+    showView('presupuestos');
+    toast('Presupuesto creado con los datos del trabajo');
+  }
+});
+$('#calEnlace').addEventListener('change', () => {
+  calError = '';
+  sincronizarCalendario(true);
+});
+// Los ordenadores leen la hoja al abrir la app y cada 20 minutos
+setTimeout(() => sincronizarCalendario(), 8000);
+setInterval(() => sincronizarCalendario(), 20 * 60 * 1000);
+
 function renderAjustes() {
+  pintarEstadoCalendario();
   renderCompartir();
   pintarCuenta();
   renderUsuarios();

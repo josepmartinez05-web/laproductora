@@ -18,10 +18,11 @@
   <aside class="sidebar">
     <div class="brand"><img src="logo.png" alt="" /><span>LaProductora<small>Material y presupuestos</small></span></div>
     <nav>
-      <button class="nav-btn active" data-view="inventario">📦 Inventario</button>
-      <button class="nav-btn" data-view="competencia">📊 Competencia</button>
-      <button class="nav-btn" data-view="presupuestos">🧾 Presupuestos</button>
-      <button class="nav-btn" data-view="ajustes">⚙️ Ajustes</button>
+      <button class="nav-btn active" data-view="inventario"><span class="ico">📦</span><span class="txt">Inventario</span></button>
+      <button class="nav-btn" data-view="competencia"><span class="ico">📊</span><span class="txt">Competencia</span></button>
+      <button class="nav-btn" data-view="presupuestos"><span class="ico">🧾</span><span class="txt">Presupuestos</span></button>
+      <button class="nav-btn" data-view="calendario"><span class="ico">📅</span><span class="txt">Calendario</span></button>
+      <button class="nav-btn" data-view="ajustes"><span class="ico">⚙️</span><span class="txt">Ajustes</span></button>
     </nav>
     <div class="sidebar-foot"><div id="cuentaBox" class="cuenta hidden"></div><div id="updAviso" class="upd-aviso hidden"></div><div id="saveStatus">Guardado</div><div id="appVersion" class="ver"></div></div>
   </aside>
@@ -78,6 +79,30 @@
       <div id="presEditor" class="hidden"></div>
     </section>
 
+    <!-- CALENDARIO -->
+    <section class="view" id="view-calendario">
+      <header class="view-head">
+        <h1>Calendario de trabajos</h1>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="calHoy">Hoy</button>
+          <button class="btn" id="calSync">↻ Actualizar desde la hoja</button>
+        </div>
+      </header>
+      <div id="calAviso"></div>
+      <div class="cal-layout">
+        <div class="panel cal-panel">
+          <div class="cal-head">
+            <button class="btn small" id="calPrev" title="Mes anterior">‹</button>
+            <h2 id="calTitulo"></h2>
+            <button class="btn small" id="calNext" title="Mes siguiente">›</button>
+          </div>
+          <div class="cal-grid" id="calGrid"></div>
+          <div class="cal-leyenda" id="calLeyenda"></div>
+        </div>
+        <div class="cal-side" id="calDetalle"></div>
+      </div>
+    </section>
+
     <!-- AJUSTES -->
     <section class="view" id="view-ajustes">
       <header class="view-head"><h1>Ajustes</h1></header>
@@ -115,6 +140,14 @@
         </div>
       </div>
 
+      <div class="panel" id="panelCalendario">
+        <h2>📅 Calendario de trabajos</h2>
+        <p class="muted">El calendario muestra los trabajos marcados en <b style="background:#ff0;padding:0 4px;color:#1d2230">amarillo</b> (columna B: BOLO, ESPOT, PODCAST…)
+          de la hoja de planificación. Los ordenadores la leen sola cada 20 minutos y el móvil ve lo mismo.
+          La hoja tiene que estar compartida como <i>«Cualquier persona con el enlace: lector»</i>.</p>
+        <label>Enlace de la hoja de Google Sheets<input id="calEnlace" data-set="calendarioEnlace" placeholder="https://docs.google.com/spreadsheets/d/…" /></label>
+        <div class="muted" id="calEstadoAjustes" style="margin-top:8px"></div>
+      </div>
       <div class="panel" id="panelCompartir">
         <h2>🔄 Compartir datos entre ordenadores</h2>
         <p class="muted">Para que <strong>todos los ordenadores</strong> donde tengas LaProductora vean el mismo material y presupuestos:

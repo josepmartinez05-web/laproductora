@@ -8,6 +8,11 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+    inputs:
+      mac:
+        description: 'Crear también la versión de Mac (tarda: GitHub tiene pocos Mac libres)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -35,6 +40,7 @@ jobs:
 
   mac:
     needs: windows
+    if: ${{ inputs.mac }}
     runs-on: macos-latest
     timeout-minutes: 60
     env:
