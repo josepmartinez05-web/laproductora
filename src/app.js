@@ -1740,7 +1740,7 @@ async function exportarPdf(p) {
   const html = htmlPresupuesto(p);
   const nombre = `Presupuesto ${p.numero}${p.cliente ? ' - ' + p.cliente : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
   if (hasApi) {
-    const ok = await window.api.exportPdf(html, nombre);
+    const ok = await window.api.exportPdf(html, nombre).catch((e) => alert('No se ha podido guardar el PDF: ' + e.message));
     if (ok) toast('PDF guardado');
   } else {
     imprimirWeb(html);
@@ -1837,7 +1837,14 @@ function openDossierModal() {
         save();
         closeModal();
         const langs = opts.lang === 'ambos' ? ['es', 'ca'] : [opts.lang];
-        for (const lang of langs) await exportarDossier(lang, opts);
+        for (const lang of langs) {
+          try {
+            await exportarDossier(lang, opts);
+          } catch (e) {
+            alert('No se ha podido crear el dossier: ' + (e && e.message ? e.message : e));
+            break;
+          }
+        }
       });
     }
   );
@@ -1848,6 +1855,7 @@ async function exportarDossier(lang, opts) {
   const fecha = today();
   const nombre = (lang === 'ca' ? `Dossier material LaProductora (CA) ${fecha}.pdf` : `Dossier material LaProductora (ES) ${fecha}.pdf`);
   if (hasApi) {
+    toast(lang === 'ca' ? 'Preparant el dossier…' : 'Preparando el dossier…');
     const ok = await window.api.exportPdf(html, nombre);
     if (ok) toast(lang === 'ca' ? 'Dossier en català desat' : 'Dossier en castellano guardado');
   } else {

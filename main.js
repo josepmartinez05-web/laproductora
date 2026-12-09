@@ -210,18 +210,46 @@ ipcMain.handle('pdf:export', async (_e, { html, fileName }) => {
   });
   if (canceled || !filePath) return false;
   const pdfWin = new BrowserWindow({ show: false, webPreferences: { javascript: false } });
-  await pdfWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
-  const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
-  pdfWin.destroy();
-  fs.writeFileSync(filePath, pdf);
-  return true;
+  try {
+    await cargarHtml(pdfWin, html);
+    const pdf = await pdfWin.webContents.printToPDF({ pageSize: 'A4', printBackground: true });
+    fs.writeFileSync(filePath, pdf);
+    return true;
+  } finally {
+    await cerrarVentana(pdfWin);
+  }
 });
+
+// Cerrar la ventana oculta y esperar a que se cierre del todo (si no, el siguiente PDF puede fallar)
+function cerrarVentana(ventana) {
+  if (ventana.isDestroyed()) return Promise.resolve();
+  return new Promise((resolve) => {
+    ventana.once('closed', resolve);
+    ventana.close();
+    setTimeout(() => {
+      if (!ventana.isDestroyed()) ventana.destroy();
+      resolve();
+    }, 5000);
+  });
+}
+
+// Carga un documento HTML en una ventana oculta. Se usa un archivo temporal y no una URL
+// "data:", porque los documentos con muchas fotos (el dossier) pasan del límite de 2 MB de las URL.
+async function cargarHtml(ventana, html) {
+  const tmp = path.join(app.getPath('temp'), `laproductora-doc-${process.pid}-${Date.now()}.html`);
+  fs.writeFileSync(tmp, html, 'utf8');
+  try {
+    await ventana.loadFile(tmp);
+  } finally {
+    fs.rm(tmp, { force: true }, () => {});
+  }
+}
 
 // Imprimir un documento: abre el diálogo de impresión del sistema (elegir impresora, copias…)
 ipcMain.handle('doc:print', async (_e, { html, titulo }) => {
   const printWin = new BrowserWindow({ show: false, title: titulo || 'LaProductora', webPreferences: { javascript: false } });
   try {
-    await printWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    await cargarHtml(printWin, html);
     const resultado = await new Promise((resolve) => {
       printWin.webContents.print({ silent: false, printBackground: true, pageSize: 'A4' }, (ok, motivo) =>
         resolve({ ok, motivo: motivo || '' })
@@ -229,7 +257,7 @@ ipcMain.handle('doc:print', async (_e, { html, titulo }) => {
     });
     return resultado;
   } finally {
-    if (!printWin.isDestroyed()) printWin.destroy();
+    await cerrarVentana(printWin);
   }
 });
 
