@@ -20,7 +20,7 @@ fs.writeFileSync(web, fs.readFileSync(web, 'utf8').replace('__APP_VERSION__', ve
 const idx = path.join(destino, 'index.html');
 fs.writeFileSync(
   idx,
-  fs.readFileSync(idx, 'utf8').replace(/(src|href)="((?!https?:)[^"?]+\.(?:js|css))"/g, (_, at, f) => `${at}="${f}?v=${version}"`)
+  fs.readFileSync(idx, 'utf8').replace(/(src|href)="((?!https?:)[^"?]+\.(?:js|css|png|webmanifest))"/g, (_, at, f) => `${at}="${f}?v=${version}"`)
 );
 // GitHub Pages: servir los archivos tal cual
 fs.writeFileSync(path.join(destino, '.nojekyll'), '');
