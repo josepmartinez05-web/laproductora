@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { buscarImagenes, descargarImagen } = require('./imageSearch');
@@ -326,6 +326,46 @@ ipcMain.handle('combustible:precios', async () => {
 // ---------- Calendario: hoja de planificación de Google Sheets ----------
 // Se descarga como Excel (así se ven los colores) y se sacan los trabajos marcados en amarillo.
 const calendario = require('./calendario');
+
+// ---------- Avisos al móvil (notificaciones push) ----------
+// El ordenador envía los avisos del día antes a los móviles que los han activado.
+const webpush = require('web-push');
+ipcMain.handle('push:claves', () => webpush.generateVAPIDKeys());
+ipcMain.handle('push:enviar', async (_e, { subs, vapid, avisos }) => {
+  webpush.setVapidDetails('https://josepmartinez05-web.github.io/laproductora/', vapid.publicKey, vapid.privateKey);
+  const caducadas = [];
+  let enviados = 0;
+  const errores = [];
+  for (const [id, sub] of Object.entries(subs || {})) {
+    for (const aviso of avisos) {
+      try {
+        await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(aviso), { TTL: 12 * 3600 });
+        enviados++;
+      } catch (e) {
+        if (e.statusCode === 404 || e.statusCode === 410) {
+          caducadas.push(id);
+          break;
+        }
+        errores.push((e.statusCode || '') + ' ' + (e.body || e.message || e));
+      }
+    }
+  }
+  return { enviados, caducadas, errores };
+});
+// Aviso en el propio ordenador (notificación de Windows)
+ipcMain.handle('aviso:local', (_e, { titulo, cuerpo, dia }) => {
+  if (!Notification.isSupported()) return false;
+  const n = new Notification({ title: titulo, body: cuerpo, icon: path.join(__dirname, 'build', 'icon.png') });
+  n.on('click', () => {
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send('aviso:abrir', dia);
+  });
+  n.show();
+  return true;
+});
 ipcMain.handle('calendario:leer', async (_e, enlace) => {
   const id = calendario.idHoja(enlace);
   if (!id) throw new Error('El enlace de la hoja no es válido');
@@ -418,6 +458,7 @@ ipcMain.handle('update:instalar', () => {
 
 app.setName('LaProductora');
 app.whenReady().then(() => {
+  if (process.platform === 'win32') app.setAppUserModelId('com.laproductora.presupuestos');
   migrarDatosAntiguos();
   createWindow();
   vigilar();

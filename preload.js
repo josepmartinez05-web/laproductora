@@ -33,5 +33,9 @@ contextBridge.exposeInMainWorld('api', {
   updateBuscar: () => ipcRenderer.invoke('update:buscar'),
   updateInstalar: () => ipcRenderer.invoke('update:instalar'),
   onUpdateEstado: (fn) => ipcRenderer.on('update:estado', (_e, est) => fn(est)),
+  pushClaves: () => ipcRenderer.invoke('push:claves'),
+  pushEnviar: (subs, vapid, avisos) => ipcRenderer.invoke('push:enviar', { subs, vapid, avisos }),
+  avisoLocal: (titulo, cuerpo, dia) => ipcRenderer.invoke('aviso:local', { titulo, cuerpo, dia }),
+  onAvisoAbrir: (fn) => ipcRenderer.on('aviso:abrir', (_e, dia) => fn(dia)),
   exportPdf: (html, fileName) => ipcRenderer.invoke('pdf:export', { html, fileName }),
 });

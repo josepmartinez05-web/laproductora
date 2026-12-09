@@ -159,6 +159,7 @@ const DEFAULT_DATA = () => ({
     preciosCombustibleFecha: '',
     preciosCombustibleAuto: 0,
     fotosPdf: 'si',
+    avisoHora: 18,
     retransmision: [
       { nombre: 'Canal TE', precio: 0 },
       { nombre: 'Canal TE24', precio: 0 },
@@ -2244,8 +2245,243 @@ $('#calEnlace').addEventListener('change', () => {
 setTimeout(() => sincronizarCalendario(), 8000);
 setInterval(() => sincronizarCalendario(), 20 * 60 * 1000);
 
+// =========================================================
+// AVISOS DEL DÍA ANTES (ordenador y móvil)
+// - El ordenador muestra una notificación de Windows y envía el aviso a los móviles.
+// - Cada móvil activa los avisos en Ajustes (queda guardado en la nube).
+// =========================================================
+const mananaISO = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return isoDe(d);
+};
+const horaAviso = () => {
+  const h = parseInt(DB.ajustes.avisoHora, 10);
+  return h >= 0 && h <= 23 ? h : 18;
+};
+function textoAviso(ev) {
+  const titulo = ('📅 Mañana: ' + [ev.tipo || 'Trabajo', ev.nombre].filter(Boolean).join(' · ')).slice(0, 120);
+  const cuerpo = [ev.hora && '🕒 ' + ev.hora, ev.poblacion && '📍 ' + ev.poblacion, ev.responsable && '👤 ' + ev.responsable, ev.equipo && '🎥 ' + ev.equipo]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 300);
+  return { titulo, cuerpo: cuerpo || 'Mira el calendario de LaProductora', dia: ev.fecha, tag: 'lp-' + ev.id };
+}
+const avisosDeManana = () => eventosCal().filter((e) => e.fecha === mananaISO()).map(textoAviso);
+const avisoLocalActivo = () => localStorage.getItem('lp-aviso-local') !== '0';
+
+// Ordenador: se comprueba cada 5 minutos
+async function comprobarAvisos() {
+  if (!hasApi || !window.api.avisoLocal) return;
+  try {
+    if (modoNube && !Cloud.avisos().vapid) await Cloud.guardarClaves(await window.api.pushClaves());
+    if (new Date().getHours() < horaAviso()) return;
+    const dia = mananaISO();
+    const avisos = avisosDeManana();
+    if (!avisos.length) return;
+    if (avisoLocalActivo() && localStorage.getItem('lp-aviso-hecho') !== dia) {
+      localStorage.setItem('lp-aviso-hecho', dia);
+      if (avisos.length <= 3) for (const a of avisos) await window.api.avisoLocal(a.titulo, a.cuerpo, dia);
+      else await window.api.avisoLocal(`📅 Mañana hay ${avisos.length} trabajos`, avisos.map((a) => a.titulo.replace('📅 Mañana: ', '')).join('\n'), dia);
+    }
+    if (modoNube) await enviarAvisosMoviles(avisos, dia, false);
+  } catch (e) {
+    console.warn('Avisos', e);
+  }
+}
+async function enviarAvisosMoviles(avisos, dia, prueba) {
+  const av = Cloud.avisos();
+  const subs = av.subs || {};
+  if (!av.vapid || !Object.keys(subs).length) return { enviados: 0, moviles: 0, errores: [] };
+  // Solo un ordenador lo envía (si hay varios abiertos, el primero)
+  if (!prueba && !(await Cloud.reservarEnvio(dia))) return null;
+  const r = await window.api.pushEnviar(subs, av.vapid, avisos);
+  if (r.caducadas.length) await Cloud.quitarSuscripciones(r.caducadas).catch(() => {});
+  return { ...r, moviles: Object.keys(subs).length - r.caducadas.length };
+}
+if (hasApi && window.api.onAvisoAbrir) window.api.onAvisoAbrir((dia) => abrirDiaCalendario(dia));
+setTimeout(comprobarAvisos, 15000);
+setInterval(comprobarAvisos, 5 * 60 * 1000);
+
+function abrirDiaCalendario(dia) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dia || '')) {
+    calDia = dia;
+    calMes = dia.slice(0, 7);
+  }
+  showView('calendario');
+}
+// Al abrir la app desde un aviso del móvil
+{
+  const m = /^#calendario(?:=(\d{4}-\d{2}-\d{2}))?$/.exec(location.hash);
+  if (m) {
+    abrirDiaCalendario(m[1]);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  if ('serviceWorker' in navigator)
+    navigator.serviceWorker.addEventListener('message', (e) => e.data && 'abrirDia' in e.data && abrirDiaCalendario(e.data.abrirDia));
+}
+
+// ---- Móvil: activar los avisos ----
+const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const esAppInstalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushPosible = () => !hasApi && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext;
+function nombreDispositivo() {
+  const ua = navigator.userAgent;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Móvil Android' : 'Tablet Android';
+  if (/Windows/.test(ua)) return 'Navegador (Windows)';
+  if (/Mac/.test(ua)) return 'Navegador (Mac)';
+  return 'Navegador';
+}
+const b64aBytes = (b64) => {
+  const s = atob((b64 + '='.repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+};
+async function idDeSuscripcion(endpoint) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return 's' + Array.from(new Uint8Array(h).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+const movilConAvisos = () => localStorage.getItem('lp-push-on') === '1' && 'Notification' in window && Notification.permission === 'granted';
+
+// Suscribe este móvil (o comprueba que sigue suscrito con la clave actual)
+async function suscribirMovil() {
+  const vapid = Cloud.avisos().vapid;
+  if (!vapid) throw new Error('Abre primero LaProductora en el ordenador de la oficina para preparar los avisos.');
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && sub.options && sub.options.applicationServerKey) {
+    const actual = new Uint8Array(sub.options.applicationServerKey);
+    const nueva = b64aBytes(vapid.publicKey);
+    if (actual.length !== nueva.length || actual.some((b, i) => b !== nueva[i])) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+    }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(vapid.publicKey) });
+  const j = sub.toJSON();
+  const id = await idDeSuscripcion(j.endpoint);
+  localStorage.setItem('lp-push-id', id);
+  localStorage.setItem('lp-push-on', '1');
+  const guardada = (Cloud.avisos().subs || {})[id];
+  if (!guardada || guardada.endpoint !== j.endpoint || JSON.stringify(guardada.keys) !== JSON.stringify(j.keys))
+    await Cloud.guardarSuscripcion(id, { endpoint: j.endpoint, keys: j.keys, quien: Cloud.email(), dispositivo: nombreDispositivo(), alta: new Date().toISOString() });
+}
+async function activarAvisosMovil() {
+  if (!pushPosible()) {
+    alert(
+      esIOS && !esAppInstalada()
+        ? 'En el iPhone los avisos solo funcionan con la app instalada:\n\n1. Abre esta página en Safari.\n2. Toca Compartir (□↑) → «Añadir a pantalla de inicio».\n3. Abre LaProductora desde el icono y vuelve aquí.'
+        : 'Este navegador no permite avisos. En Android usa Chrome; en iPhone, la app instalada desde Safari.'
+    );
+    return;
+  }
+  if (!Cloud.avisos().vapid) return alert('Primero hay que abrir LaProductora en el ordenador de la oficina (con la versión nueva) para preparar los avisos. Después vuelve a intentarlo.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return alert('Las notificaciones están bloqueadas. Actívalas para LaProductora en los ajustes del móvil y vuelve a intentarlo.');
+  try {
+    await suscribirMovil();
+    toast('🔔 Avisos activados en este móvil');
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification('🔔 Avisos activados', { body: 'Te avisaremos el día antes de cada trabajo del calendario.', icon: 'icons/icon-192.png' }).catch(() => {});
+  } catch (e) {
+    alert('No se han podido activar los avisos: ' + (e.message || e));
+  }
+  renderAvisos();
+}
+async function desactivarAvisosMovil() {
+  localStorage.setItem('lp-push-on', '0');
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await sub.unsubscribe();
+    const id = localStorage.getItem('lp-push-id');
+    if (id) await Cloud.quitarSuscripciones([id]);
+  } catch (_) {}
+  toast('Avisos desactivados en este móvil');
+  renderAvisos();
+}
+// Al abrir la app en el móvil: si tenía los avisos, comprobar que siguen bien guardados
+let revisandoMovil = false;
+async function revisarSuscripcionMovil() {
+  if (!modoNube || !pushPosible() || !movilConAvisos() || revisandoMovil) return;
+  revisandoMovil = true;
+  try {
+    await suscribirMovil();
+  } catch (e) {
+    console.warn('Avisos', e);
+  } finally {
+    revisandoMovil = false;
+  }
+}
+
+function renderAvisos() {
+  const box = $('#avisosEstado');
+  if (!box) return;
+  if (!modoNube) {
+    box.innerHTML = '<p class="muted">Inicia sesión con tu cuenta para usar los avisos.</p>';
+    return;
+  }
+  const av = Cloud.avisos();
+  const subs = Object.values(av.subs || {});
+  const manana = avisosDeManana();
+  const resumenManana = manana.length
+    ? `Mañana hay <b>${manana.length}</b> trabajo${manana.length === 1 ? '' : 's'}: el aviso sale a las ${horaAviso()}:00.`
+    : 'Mañana no hay nada en el calendario.';
+  if (hasApi) {
+    box.innerHTML = `
+      <label class="check-line"><input type="checkbox" id="avisoLocal" ${avisoLocalActivo() ? 'checked' : ''}/> Mostrar también el aviso en este ordenador</label>
+      <p class="muted" style="margin:10px 0 6px">${resumenManana}</p>
+      <p style="margin:6px 0"><b>Móviles con los avisos activados: ${subs.length}</b></p>
+      ${subs.length ? `<ul class="lista-moviles">${subs.map((s) => `<li>📱 ${esc(s.dispositivo || 'Móvil')} · <span class="muted">${esc(s.quien || '')}</span></li>`).join('')}</ul>` : '<p class="muted">Ninguno todavía. Cada persona lo activa en su móvil: app LaProductora → Ajustes → 🔔 Avisos.</p>'}
+      <div class="row-actions"><button class="btn small" id="avisoPrueba" ${subs.length ? '' : 'disabled'}>📨 Enviar un aviso de prueba a los móviles</button>
+      <button class="btn small" id="avisoPruebaLocal">🖥️ Probar el aviso en este ordenador</button></div>`;
+    return;
+  }
+  const activo = movilConAvisos() && !!(av.subs || {})[localStorage.getItem('lp-push-id')];
+  if (!pushPosible()) {
+    box.innerHTML =
+      esIOS && !esAppInstalada()
+        ? `<div class="banner">📲 En el iPhone, los avisos solo llegan si LaProductora está <b>instalada</b>: ábrela en Safari, toca Compartir (□↑) → «Añadir a pantalla de inicio» y ábrela desde el icono.</div>`
+        : '<p class="muted">Este navegador no admite avisos.</p>';
+    return;
+  }
+  box.innerHTML = activo
+    ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Este móvil recibirá un aviso el día antes de cada trabajo, a las ${horaAviso()}:00.</span></div>
+       <div class="row-actions"><button class="btn small" id="avisoProbarMovil">🔔 Probar</button><button class="btn small" id="avisoDesactivar">Desactivar en este móvil</button></div>`
+    : `<button class="btn primary" id="avisoActivar">🔔 Activar avisos en este móvil</button>
+       <p class="muted" style="margin-top:8px">El móvil te pedirá permiso para mostrar notificaciones: pulsa <b>Permitir</b>.</p>`;
+}
+$('#panelAvisos').addEventListener('click', async (e) => {
+  const id = e.target.closest('button') && e.target.closest('button').id;
+  if (id === 'avisoActivar') activarAvisosMovil();
+  if (id === 'avisoDesactivar') desactivarAvisosMovil();
+  if (id === 'avisoProbarMovil') {
+    const reg = await navigator.serviceWorker.ready;
+    reg.showNotification('🔔 Prueba de LaProductora', { body: 'Así te llegarán los avisos del día antes.', icon: 'icons/icon-192.png' }).catch((err) => alert('No se ha podido mostrar el aviso: ' + err.message));
+  }
+  if (id === 'avisoPruebaLocal') window.api.avisoLocal('🔔 Prueba de LaProductora', 'Así verás los avisos del día antes en este ordenador.', '');
+  if (id === 'avisoPrueba') {
+    e.target.disabled = true;
+    try {
+      const r = await enviarAvisosMoviles([{ titulo: '🔔 Prueba de LaProductora', cuerpo: 'Los avisos del día antes funcionan en este móvil.', dia: '', tag: 'lp-prueba' }], '', true);
+      if (r.errores && r.errores.length) alert('Algunos avisos no se han podido enviar:\n' + r.errores.slice(0, 3).join('\n'));
+      else toast(`📨 Aviso de prueba enviado a ${r.moviles} móvil${r.moviles === 1 ? '' : 'es'}`);
+    } catch (err) {
+      alert('No se ha podido enviar: ' + (err.message || err));
+    } finally {
+      renderAvisos();
+    }
+  }
+});
+$('#panelAvisos').addEventListener('change', (e) => {
+  if (e.target.id === 'avisoLocal') localStorage.setItem('lp-aviso-local', e.target.checked ? '1' : '0');
+  if (e.target.id === 'avisoHora') renderAvisos();
+});
+
 function renderAjustes() {
   pintarEstadoCalendario();
+  renderAvisos();
   renderCompartir();
   pintarCuenta();
   renderUsuarios();
@@ -2459,6 +2695,11 @@ const escribiendo = () => {
 // Cuando otra persona cambia algo: redibujar sin interrumpir lo que estás haciendo
 let avisoRemoto = 0;
 function alCambioRemoto(tipo, data) {
+  if (tipo === 'avisos') {
+    if (currentView === 'ajustes') renderAvisos();
+    revisarSuscripcionMovil();
+    return;
+  }
   if (tipo === 'miembros') {
     const yo = Cloud.email();
     if (!data || !(data.emails || []).includes(yo)) {
@@ -2564,6 +2805,8 @@ async function entrarNube() {
     }
     modoNube = true;
     Cloud.escuchar(() => DB, alCambioRemoto);
+    revisarSuscripcionMovil();
+    setTimeout(comprobarAvisos, 3000);
     ocultarLogin();
     pintarCuenta();
     render();

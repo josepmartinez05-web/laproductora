@@ -7,7 +7,8 @@
    - Los cambios se sincronizan en tiempo real y funcionan sin conexión (se envían al volver).
    Estructura en Firestore:
      config/miembros   { emails: [...], admins: [...] }
-     config/ajustes    { ajustes, categorias, roles }
+     config/ajustes    { ajustes, categorias, roles, avisos }
+                       avisos = { vapid, subs: { id: suscripción de cada móvil }, enviado: 'AAAA-MM-DD' }
      materiales/{id}   un documento por material (foto incluida)
      presupuestos/{id} un documento por presupuesto
    ========================================================= */
@@ -20,6 +21,8 @@ const Cloud = (() => {
   // Último contenido conocido de cada documento (para enviar solo lo que cambia)
   const sync = { materiales: new Map(), presupuestos: new Map(), ajustes: null };
   let onRemoto = null; // callback cuando llegan cambios de otra persona
+  let avisosDoc = {}; // avisos al móvil: claves y móviles suscritos (no forman parte de DB)
+  const soloAjustes = (a) => JSON.stringify({ ajustes: a.ajustes, categorias: a.categorias, roles: a.roles });
 
   const cfg = () => (emulador() && emulador().config) || window.FIREBASE_CONFIG;
   // emulador local (solo para pruebas)
@@ -144,9 +147,11 @@ const Cloud = (() => {
       sync.presupuestos.set(d.id, JSON.stringify(o));
     });
     const a = aj.exists() ? aj.data() : null;
-    if (a) sync.ajustes = JSON.stringify(a);
+    avisosDoc = (a && a.avisos) || {};
+    if (a) sync.ajustes = soloAjustes(a);
     if (!a && !materiales.length && !presupuestos.length) return null;
-    return { materiales, presupuestos, ...(a || {}) };
+    const { avisos, ...resto } = a || {};
+    return { materiales, presupuestos, ...resto };
   }
 
   const ajustesDe = (DB) => limpio({ ajustes: DB.ajustes, categorias: DB.categorias, roles: DB.roles });
@@ -177,9 +182,10 @@ const Cloud = (() => {
       }
     }
     const a = ajustesDe(DB);
-    const ja = JSON.stringify(a);
+    const ja = soloAjustes(a);
     if (ja !== sync.ajustes) {
-      ops.push((b) => b.set(refAjustes(), a));
+      // mergeFields: no tocar los avisos (los guarda cada móvil por su cuenta)
+      ops.push((b) => b.set(refAjustes(), a, { mergeFields: ['ajustes', 'categorias', 'roles'] }));
       sync.ajustes = ja;
     }
     // Lotes de máximo 400 operaciones. No se espera a la confirmación del servidor:
@@ -231,7 +237,10 @@ const Cloud = (() => {
         (snap) => {
           if (!snap.exists()) return;
           const a = snap.data();
-          const j = JSON.stringify(a);
+          const avAntes = JSON.stringify(avisosDoc);
+          avisosDoc = a.avisos || {};
+          if (avAntes !== JSON.stringify(avisosDoc) && onRemoto) onRemoto('avisos');
+          const j = soloAjustes(a);
           if (j === sync.ajustes) return;
           sync.ajustes = j;
           const DB = getDB();
@@ -281,7 +290,24 @@ const Cloud = (() => {
     return t || (e && e.message) || String(e);
   }
 
+  // ---- Avisos al móvil ----
+  const avisos = () => avisosDoc;
+  const guardarSuscripcion = (id, sub) => FB.updateDoc(refAjustes(), { ['avisos.subs.' + id]: sub });
+  const quitarSuscripciones = (ids) =>
+    ids.length ? FB.updateDoc(refAjustes(), Object.fromEntries(ids.map((id) => ['avisos.subs.' + id, FB.deleteField()]))) : null;
+  const guardarClaves = (vapid) => FB.updateDoc(refAjustes(), { 'avisos.vapid': vapid });
+  // Marca el día como enviado. Devuelve false si otro ordenador ya lo ha enviado (así no llegan repetidos).
+  const reservarEnvio = (dia) =>
+    FB.runTransaction(db, async (t) => {
+      const s = await t.get(refAjustes());
+      const av = (s.exists() && s.data().avisos) || {};
+      if (av.enviado === dia) return false;
+      t.update(refAjustes(), { 'avisos.enviado': dia });
+      return true;
+    });
+
   return {
+    avisos, guardarSuscripcion, quitarSuscripciones, guardarClaves, reservarEnvio,
     disponible, init, usuario, email, onAuth, login, logout, recuperar, cambiarPassword,
     comprobarAcceso, crearUsuario, quitarMiembro, setAdmin, cargar, guardar, escuchar, parar, mensajeError,
   };

@@ -1,7 +1,7 @@
 {
   "name": "laproductora",
   "productName": "LaProductora",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "description": "LaProductora: inventario de material audiovisual, comparativa con la competencia y presupuestos",
   "main": "main.js",
   "scripts": {
@@ -84,7 +84,8 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "web-push": "^3.6.7"
   },
   "author": "LaProductora",
   "repository": {
