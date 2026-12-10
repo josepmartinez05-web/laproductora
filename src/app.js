@@ -159,7 +159,8 @@ const DEFAULT_DATA = () => ({
     preciosCombustibleFecha: '',
     preciosCombustibleAuto: 0,
     fotosPdf: 'si',
-    avisoHora: 18,
+    avisoHora: 9,
+    avisoHoraV2: 1,
     retransmision: [
       { nombre: 'Canal TE', precio: 0 },
       { nombre: 'Canal TE24', precio: 0 },
@@ -206,9 +207,16 @@ async function loadData() {
   }
 }
 
+let ajustesMigrados = false;
 function setDB(d) {
   const def = DEFAULT_DATA();
   DB = { ...def, ...d, ajustes: { ...def.ajustes, ...(d.ajustes || {}) } };
+  // Los avisos pasan a salir a las 9:00 del día antes (antes, por defecto, a las 18:00)
+  if (d.ajustes && !d.ajustes.avisoHoraV2) {
+    if (d.ajustes.avisoHora === undefined || String(d.ajustes.avisoHora) === '18') DB.ajustes.avisoHora = 9;
+    DB.ajustes.avisoHoraV2 = 1;
+    ajustesMigrados = true;
+  }
 }
 
 // ---------- Sincronización con otros ordenadores (carpeta compartida) ----------
@@ -2415,6 +2423,87 @@ async function revisarSuscripcionMovil() {
   }
 }
 
+// ---- Avisos sin ordenador: los envía GitHub cada hora con una cuenta propia de avisos ----
+const URL_SECRETO_GITHUB = 'https://github.com/josepmartinez05-web/laproductora/settings/secrets/actions/new';
+const dominioAvisos = () => (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.authDomain) || 'laproductora.app';
+const esCuentaAvisos = (em) => /^avisos\d*@/.test(em || '') && String(em).endsWith('@' + dominioAvisos());
+function htmlServidorAvisos() {
+  const sv = Cloud.avisos().servidor;
+  const hayCuenta = ((miembros && miembros.emails) || []).some(esCuentaAvisos);
+  let h = '<div class="section-title" style="margin-top:16px">☁️ Avisos aunque el ordenador esté apagado</div>';
+  if (sv && sv.revisado) {
+    const hace = (Date.now() - new Date(sv.revisado).getTime()) / 3600000;
+    const cuando = new Date(sv.revisado).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    h +=
+      hace < 3
+        ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Funcionando: GitHub revisa cada hora y envía los avisos aunque no haya ningún ordenador encendido.<br/><span class="muted">Última revisión: ${esc(cuando)} · ${esc(sv.resultado || '')}</span></span></div>`
+        : `<div class="banner"><span>⚠️ GitHub no revisa los avisos desde el ${esc(cuando)}. Comprueba el secreto <b>AVISOS_CLAVE</b> en GitHub.</span></div>`;
+  } else if (hayCuenta) {
+    h += `<p class="muted">Cuenta de avisos creada. Falta guardar su clave en GitHub como secreto <b>AVISOS_CLAVE</b>. En cuanto esté, aquí aparecerá «✅ Funcionando» (tarda hasta una hora).</p>`;
+  } else {
+    h += '<p class="muted">Ahora los avisos al móvil los envía este ordenador cuando está encendido. Para que lleguen siempre, aunque esté apagado, prepáralos una vez:</p>';
+  }
+  if (soyAdmin && !(sv && sv.revisado && (Date.now() - new Date(sv.revisado).getTime()) / 3600000 < 3))
+    h += `<button class="btn ${hayCuenta ? '' : 'primary'} small" id="avisoServidor">${hayCuenta ? '🔑 Generar otra clave para GitHub' : '☁️ Activar avisos sin ordenador'}</button>`;
+  else if (!soyAdmin && !(sv && sv.revisado)) h += '<p class="muted">Lo tiene que activar un administrador.</p>';
+  return h;
+}
+async function activarServidorAvisos() {
+  const pw = Array.from(crypto.getRandomValues(new Uint8Array(18)), (b) => 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 56]).join('');
+  let correo = null;
+  try {
+    for (let n = 1; n <= 9 && !correo; n++) {
+      const em = `avisos${n === 1 ? '' : n}@${dominioAvisos()}`;
+      if (((miembros && miembros.emails) || []).includes(em)) {
+        await Cloud.quitarMiembro(em); // clave antigua perdida: se cambia por una cuenta nueva
+        continue;
+      }
+      const r = await Cloud.crearUsuario(em, pw);
+      if (r.yaExistia) await Cloud.quitarMiembro(em);
+      else correo = em;
+    }
+  } catch (e) {
+    return alert('No se ha podido preparar: ' + Cloud.mensajeError(e));
+  }
+  if (!correo) return alert('No se ha podido crear la cuenta de avisos.');
+  const clave = correo + ' ' + pw;
+  openModal(
+    `<h2>☁️ Último paso: guardar la clave en GitHub</h2>
+    <p>Así GitHub podrá enviar los avisos cada día a la hora elegida, aunque no haya ningún ordenador encendido.</p>
+    <ol class="pasos">
+      <li>Pulsa <b>Copiar la clave</b>.</li>
+      <li>Pulsa <b>Abrir GitHub</b> (entra con tu cuenta de GitHub si te lo pide).</li>
+      <li>En <b>Name</b> escribe: <code>AVISOS_CLAVE</code></li>
+      <li>En <b>Secret</b> pega la clave (Ctrl+V).</li>
+      <li>Pulsa el botón verde <b>Add secret</b>.</li>
+    </ol>
+    <label>Clave<input id="claveAvisos" readonly value="${esc(clave)}" /></label>
+    <p class="muted" style="font-size:12px">Esta clave solo se muestra ahora. Si la pierdes, vuelve aquí y genera otra.</p>
+    <div class="modal-foot">
+      <button class="btn" id="copiarClave">📋 Copiar la clave</button>
+      <button class="btn primary" id="abrirGithub">🌐 Abrir GitHub</button>
+      <button class="btn" data-close>Hecho</button>
+    </div>`,
+    (root) => {
+      $('[data-close]', root).addEventListener('click', () => {
+        closeModal();
+        renderAvisos();
+      });
+      $('#copiarClave', root).addEventListener('click', async () => {
+        const i = $('#claveAvisos', root);
+        i.select();
+        try {
+          await navigator.clipboard.writeText(i.value);
+        } catch (_) {
+          document.execCommand('copy');
+        }
+        toast('📋 Clave copiada');
+      });
+      $('#abrirGithub', root).addEventListener('click', () => abrirUrl(URL_SECRETO_GITHUB));
+    }
+  );
+}
+
 function renderAvisos() {
   const box = $('#avisosEstado');
   if (!box) return;
@@ -2435,7 +2524,7 @@ function renderAvisos() {
       <p style="margin:6px 0"><b>Móviles con los avisos activados: ${subs.length}</b></p>
       ${subs.length ? `<ul class="lista-moviles">${subs.map((s) => `<li>📱 ${esc(s.dispositivo || 'Móvil')} · <span class="muted">${esc(s.quien || '')}</span></li>`).join('')}</ul>` : '<p class="muted">Ninguno todavía. Cada persona lo activa en su móvil: app LaProductora → Ajustes → 🔔 Avisos.</p>'}
       <div class="row-actions"><button class="btn small" id="avisoPrueba" ${subs.length ? '' : 'disabled'}>📨 Enviar un aviso de prueba a los móviles</button>
-      <button class="btn small" id="avisoPruebaLocal">🖥️ Probar el aviso en este ordenador</button></div>`;
+      <button class="btn small" id="avisoPruebaLocal">🖥️ Probar el aviso en este ordenador</button></div>` + htmlServidorAvisos();
     return;
   }
   const activo = movilConAvisos() && !!(av.subs || {})[localStorage.getItem('lp-push-id')];
@@ -2451,10 +2540,12 @@ function renderAvisos() {
        <div class="row-actions"><button class="btn small" id="avisoProbarMovil">🔔 Probar</button><button class="btn small" id="avisoDesactivar">Desactivar en este móvil</button></div>`
     : `<button class="btn primary" id="avisoActivar">🔔 Activar avisos en este móvil</button>
        <p class="muted" style="margin-top:8px">El móvil te pedirá permiso para mostrar notificaciones: pulsa <b>Permitir</b>.</p>`;
+  box.innerHTML += htmlServidorAvisos();
 }
 $('#panelAvisos').addEventListener('click', async (e) => {
   const id = e.target.closest('button') && e.target.closest('button').id;
   if (id === 'avisoActivar') activarAvisosMovil();
+  if (id === 'avisoServidor') activarServidorAvisos();
   if (id === 'avisoDesactivar') desactivarAvisosMovil();
   if (id === 'avisoProbarMovil') {
     const reg = await navigator.serviceWorker.ready;
@@ -2708,7 +2799,10 @@ function alCambioRemoto(tipo, data) {
     }
     miembros = data;
     soyAdmin = (data.admins || []).includes(yo);
-    if (currentView === 'ajustes') renderUsuarios();
+    if (currentView === 'ajustes') {
+      renderUsuarios();
+      renderAvisos();
+    }
     return;
   }
   if (modalAbierto() || saveTimer || escribiendo()) externoPendiente = true;
@@ -2786,6 +2880,7 @@ async function entrarNube() {
     miembros = acc.miembros;
     const datos = await Cloud.cargar();
     if (datos) setDB(datos);
+    if (ajustesMigrados) setTimeout(save, 2000);
     else if (soyAdmin) {
       ocultarLogin();
       const r = await preguntarSubida();
@@ -2873,6 +2968,8 @@ function renderUsuarios() {
     (miembros.emails || [])
       .map((em) => {
         const esAdm = admins.includes(em);
+        if (esCuentaAvisos(em))
+          return `<tr><td><strong>🤖 Avisos automáticos</strong> <span class="muted">${esc(em)}</span></td><td><span class="tag">Solo avisos</span></td><td class="actions"><button class="btn small danger" data-quitar="${esc(em)}">Quitar acceso</button></td></tr>`;
         return `<tr><td><strong>${esc(em)}</strong>${em === yo ? ' <span class="muted">(tú)</span>' : ''}</td>
         <td>${esAdm ? '<span class="tag good">Administrador</span>' : '<span class="tag">Usuario</span>'}</td>
         <td class="actions">${

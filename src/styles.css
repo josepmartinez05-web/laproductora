@@ -327,3 +327,5 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
 .check-line input { width: auto; }
 .row-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .lista-moviles { margin: 4px 0 0; padding-left: 4px; list-style: none; line-height: 1.8; }
+.pasos { margin: 8px 0 12px; padding-left: 22px; line-height: 1.9; }
+.pasos code { background: var(--bg, #f3f4f6); padding: 1px 6px; border-radius: 4px; }

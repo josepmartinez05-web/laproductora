@@ -1,0 +1,34 @@
+name: Avisos del día antes
+
+# Envía a los móviles el aviso de los trabajos de mañana, sin que haga falta ningún ordenador encendido.
+# Se ejecuta cada hora; el script solo envía a partir de la hora elegida en la app y una vez al día.
+on:
+  schedule:
+    - cron: '3 * * * *'
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: 'Enviar solo un aviso de prueba a los móviles'
+        type: boolean
+        default: false
+
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+
+jobs:
+  avisos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Enviar avisos
+        env:
+          AVISOS_CLAVE: ${{ secrets.AVISOS_CLAVE }}
+          AVISO_PRUEBA: ${{ inputs.prueba && '1' || '0' }}
+        run: node scripts/avisos-servidor.js
