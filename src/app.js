@@ -37,6 +37,35 @@ const CAT_ICON = {
   'Soportes y grip': '🗜️', 'Monitores': '🖥️', 'Streaming': '📡', 'Energía': '🔋',
 };
 const catIcon = (c) => CAT_ICON[c] || '📦';
+// Dibujos de línea para las categorías (versión móvil)
+const SVG_CAT = {
+  camara: '<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h9A1.5 1.5 0 0 1 15 8.5v7a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 3 15.5z"/><path d="m15 10.5 5-3v9l-5-3"/><circle cx="7" cy="4.5" r="1.5"/><circle cx="11.5" cy="4.5" r="1.5"/>',
+  optica: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><path d="M12 3.5v4M20.5 12h-4M12 20.5v-4M3.5 12h4"/>',
+  luz: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/>',
+  sonido: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  cable: '<path d="M7 3v4M11 3v4"/><path d="M5 7h8v3a4 4 0 0 1-8 0z"/><path d="M9 14v2a5 5 0 0 0 5 5h1a4 4 0 0 0 4-4V9"/><circle cx="19" cy="7" r="2"/>',
+  soporte: '<path d="M8 3h8M12 3v6"/><path d="M12 9 5 21M12 9l7 12M12 9v12"/>',
+  monitor: '<rect x="2.5" y="4" width="19" height="12.5" rx="1.5"/><path d="M8.5 20.5h7M12 16.5v4"/>',
+  stream: '<circle cx="12" cy="12" r="2"/><path d="M8.2 15.8a5.4 5.4 0 0 1 0-7.6M15.8 8.2a5.4 5.4 0 0 1 0 7.6M5.3 18.7a9.5 9.5 0 0 1 0-13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"/>',
+  energia: '<rect x="2.5" y="7" width="17" height="10" rx="2"/><path d="M21.5 10.5v3"/><path d="m11.5 9-2.5 3.5h4L10.5 15"/>',
+  caja: '<path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/>',
+};
+function claveCat(c) {
+  const t = String(c || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (/camar|camer|video/.test(t)) return 'camara';
+  if (/optic|objetiv|lente/.test(t)) return 'optica';
+  if (/ilumin|luz|luces|led|foco/.test(t)) return 'luz';
+  if (/sonid|audio|micro/.test(t)) return 'sonido';
+  if (/cable|conex/.test(t)) return 'cable';
+  if (/soport|grip|tripod|tripie|estabiliz|gimbal/.test(t)) return 'soporte';
+  if (/monitor|pantall/.test(t)) return 'monitor';
+  if (/stream|directo|emision|realiz/.test(t)) return 'stream';
+  if (/energ|bater|corriente/.test(t)) return 'energia';
+  return 'caja';
+}
+const svgCat = (c) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SVG_CAT[claveCat(c)]}</svg>`;
+
 function thumb(m, cat, cls = '') {
   if (m && m.foto) return `<img class="thumb ${cls}" src="${m.foto}" data-zoom="${m.id}" alt="" />`;
   return `<span class="thumb ph ${cls}">${catIcon(m ? m.categoria : cat)}</span>`;
@@ -370,7 +399,61 @@ function renderInventario() {
       </td></tr>`;
   }
   $('#tablaInventario').innerHTML = html + '</tbody>';
+  renderCatalogo();
 }
+
+// ---- Catálogo (móvil): categorías con dibujo → productos de 2 en 2 con foto grande ----
+let invCat = null;
+function tarjetaProducto(m) {
+  const foto = m.foto ? `<img src="${m.foto}" alt="" loading="lazy" />` : `<span class="prod-sin">${svgCat(m.categoria)}</span>`;
+  return `<button class="prod" data-act="edit-mat" data-id="${m.id}">
+    <span class="prod-foto">${foto}</span>
+    <span class="prod-nom">${esc(m.nombre)}</span>
+    ${m.precioDia ? `<span class="prod-precio">${eur(m.precioDia)}<small> / día</small></span>` : ''}
+  </button>`;
+}
+function renderCatalogo() {
+  const box = $('#invCatalogo');
+  if (!box) return;
+  const q = $('#invBuscar').value.trim();
+  if (q) {
+    const lista = filtrarMateriales(q, '');
+    box.innerHTML = `<div class="cat-sub">${lista.length} resultado${lista.length === 1 ? '' : 's'}</div>
+      <div class="prod-grid">${lista.map(tarjetaProducto).join('') || '<p class="muted">No hay material que coincida.</p>'}</div>`;
+    return;
+  }
+  const cats = DB.categorias.filter((c) => DB.materiales.some((m) => m.categoria === c));
+  DB.materiales.forEach((m) => !cats.includes(m.categoria) && cats.push(m.categoria));
+  if (invCat && !cats.includes(invCat)) invCat = null;
+  if (!invCat) {
+    box.innerHTML = `<div class="cat-grid">${cats
+      .map((c) => {
+        const n = DB.materiales.filter((m) => m.categoria === c).length;
+        return `<button class="cat-card" data-cat="${esc(c)}"><span class="cat-ico">${svgCat(c)}</span>
+          <span class="cat-nom">${esc(c)}</span><span class="cat-n">${n} producto${n === 1 ? '' : 's'}</span></button>`;
+      })
+      .join('')}</div>` + (cats.length ? '' : '<p class="muted">Todavía no hay material.</p>');
+    return;
+  }
+  const lista = DB.materiales.filter((m) => m.categoria === invCat).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  box.innerHTML = `<div class="cat-top">
+      <button class="cat-volver" data-cat="">‹ Categorías</button>
+    </div>
+    <div class="cat-titulo"><span class="cat-ico sm">${svgCat(invCat)}</span><div><h2>${esc(invCat)}</h2>
+      <div class="cat-sub">${lista.length} producto${lista.length === 1 ? '' : 's'}</div></div></div>
+    <div class="prod-grid">${lista.map(tarjetaProducto).join('')}</div>`;
+}
+$('#invCatalogo').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-cat]');
+  if (c) {
+    invCat = c.dataset.cat || null;
+    renderCatalogo();
+    document.querySelector('main').scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  const p = e.target.closest('[data-act=edit-mat]');
+  if (p) openMaterialModal(matById(p.dataset.id));
+});
 
 $('#invBuscar').addEventListener('input', renderInventario);
 $('#invCategoria').addEventListener('change', renderInventario);
