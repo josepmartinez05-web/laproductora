@@ -440,3 +440,16 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
   .cat-card .cat-ico svg { width: 38px; height: 38px; }
   .cat-card .cat-n { color: #4a4436; }
 }
+
+/* Móvil: productos con el mismo cristal que las categorías */
+@media (max-width: 760px) {
+  .prod {
+    background: rgba(255,255,255,.52);
+    border: 1px solid rgba(255,255,255,.65);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 8px 26px rgba(0,0,0,.14);
+  }
+  .prod-foto { background: rgba(255,255,255,.35); }
+  .prod-foto img { mix-blend-mode: multiply; }
+  .prod-sin { background: rgba(255,255,255,.35); }
+  .prod .prod-precio small { color: #4a4436; }
+}
