@@ -406,3 +406,9 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
   .muted { color: inherit; opacity: .7; }
   .panel .muted, .card .muted, .modal .muted, .prod .muted, .cat-card .muted { color: var(--muted); opacity: 1; }
 }
+/* Móvil: sin título grande arriba (la pestaña activa ya se ve en la barra de abajo) */
+@media (max-width: 760px) {
+  .view-head > h1 { display: none; }
+  .view-head { margin-bottom: 12px; justify-content: flex-end; }
+  .view-head:not(:has(> :not(h1))) { display: none; }
+}
