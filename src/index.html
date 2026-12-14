@@ -18,11 +18,10 @@
   <aside class="sidebar">
     <div class="brand"><img src="logo.png" alt="" /><span>LaProductora<small>Material y presupuestos</small></span></div>
     <nav>
-      <button class="nav-btn active" data-view="inventario"><span class="ico">📦</span><span class="txt">Inventario</span></button>
-      <button class="nav-btn" data-view="competencia"><span class="ico">📊</span><span class="txt">Competencia</span></button>
-      <button class="nav-btn" data-view="presupuestos"><span class="ico">🧾</span><span class="txt">Presupuestos</span></button>
-      <button class="nav-btn" data-view="calendario"><span class="ico">📅</span><span class="txt">Calendario</span></button>
-      <button class="nav-btn" data-view="ajustes"><span class="ico">⚙️</span><span class="txt">Ajustes</span></button>
+      <button class="nav-btn active" data-view="inventario"><span class="ico">📦</span><span class="ico-l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z"/><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9"/></svg></span><span class="txt">Inventario</span></button>
+      <button class="nav-btn" data-view="presupuestos"><span class="ico">🧾</span><span class="ico-l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></svg></span><span class="txt">Presupuestos</span></button>
+      <button class="nav-btn" data-view="calendario"><span class="ico">📅</span><span class="ico-l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="txt">Calendario</span></button>
+      <button class="nav-btn" data-view="ajustes"><span class="ico">⚙️</span><span class="ico-l"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="txt">Ajustes</span></button>
     </nav>
     <div class="sidebar-foot"><div id="cuentaBox" class="cuenta hidden"></div><div id="updAviso" class="upd-aviso hidden"></div><div id="saveStatus">Guardado</div><div id="appVersion" class="ver"></div></div>
   </aside>
@@ -39,28 +38,13 @@
       </header>
       <div class="banner hidden" id="invSinFoto"></div>
       <div class="toolbar">
-        <input type="search" id="invBuscar" placeholder="Buscar por nombre, marca o notas…" />
+        <input type="search" id="invBuscar" placeholder="Buscar material…" />
         <select id="invCategoria"></select>
         <span class="muted" id="invResumen"></span>
       </div>
-      <div class="table-wrap">
+      <div class="catalogo" id="invCatalogo"></div>
+      <div class="table-wrap inv-tabla">
         <table class="grid" id="tablaInventario"></table>
-      </div>
-    </section>
-
-    <!-- COMPETENCIA -->
-    <section class="view" id="view-competencia">
-      <header class="view-head">
-        <h1>Mis precios vs. competencia</h1>
-      </header>
-      <p class="muted">Compara tu precio de alquiler con el precio estimado de la competencia. <span class="tag good">verde</span> = eres más barato · <span class="tag bad">rojo</span> = eres más caro · Haz doble clic en un precio para editarlo.</p>
-      <div class="cards" id="compCards"></div>
-      <div class="toolbar">
-        <input type="search" id="compBuscar" placeholder="Buscar…" />
-        <select id="compCategoria"></select>
-      </div>
-      <div class="table-wrap">
-        <table class="grid" id="tablaCompetencia"></table>
       </div>
     </section>
 
