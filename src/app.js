@@ -2163,9 +2163,7 @@ function renderCalendario() {
   // Aviso / estado
   const c = DB.ajustes.calendario;
   let aviso = '';
-  if (!DB.ajustes.calendarioEnlace && !evs.length)
-    aviso = `<div class="banner">📅 Para ver los bolos, pon el enlace de vuestra hoja de planificación en <a href="#" data-ir-ajustes>Ajustes → Calendario de trabajos</a>.</div>`;
-  else if (calError) aviso = `<div class="banner" style="color:var(--bad)">⚠️ ${esc(calError)}</div>`;
+  if (calError) aviso = `<div class="banner" style="color:var(--bad)">⚠️ ${esc(calError)}</div>`;
   else if (calBuscando) aviso = `<div class="muted cal-estado">⏳ Leyendo la hoja…</div>`;
   else if (c && c.actualizado) aviso = `<div class="muted cal-estado">${evs.length} trabajos · hoja actualizada el ${new Date(c.actualizado).toLocaleString('es-ES')}</div>`;
   $('#calAviso').innerHTML = aviso;

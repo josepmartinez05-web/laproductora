@@ -412,3 +412,16 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
   .view-head { margin-bottom: 12px; justify-content: flex-end; }
   .view-head:not(:has(> :not(h1))) { display: none; }
 }
+
+/* Móvil: calendario más grande, sin texto de estado */
+@media (max-width: 760px) {
+  #view-calendario .cal-estado { display: none; }
+  #view-calendario .cal-panel { padding: 14px 10px; }
+  #view-calendario .cal-head h2 { font-size: 20px; }
+  #view-calendario .cal-grid { gap: 4px; }
+  #view-calendario .cal-dow { font-size: 12px; }
+  #view-calendario .cal-dia { min-height: 76px; padding: 5px 4px; gap: 3px; border-radius: 10px; }
+  #view-calendario .cal-dia.sel { padding: 4px 3px; }
+  #view-calendario .cal-dia .num { font-size: 15px; }
+  #view-calendario .cal-chip { height: 9px; }
+}
