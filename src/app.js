@@ -2075,7 +2075,7 @@ function urlMapa(ev) {
 // Descarga la hoja (solo en el ordenador) y guarda los trabajos: se comparten con todos por la nube
 async function sincronizarCalendario(manual) {
   if (!hasApi || !window.api.leerCalendario) {
-    if (manual) toast('📅 El calendario lo actualizan los ordenadores. Aquí ves la última versión.');
+    if (manual) toast('📅 El calendario se actualiza solo cada 15 minutos con la hoja, aunque no haya ningún ordenador encendido.');
     return;
   }
   const enlace = DB.ajustes.calendarioEnlace;

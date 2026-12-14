@@ -1,10 +1,11 @@
-name: Avisos del día antes
+name: Calendario y avisos
 
-# Envía a los móviles el aviso de los trabajos de mañana, sin que haga falta ningún ordenador encendido.
-# Se ejecuta cada hora; el script solo envía a partir de la hora elegida en la app y una vez al día.
+# Mantiene al día el calendario (lee la hoja de planificación) y envía a los móviles el aviso de los
+# trabajos de mañana, sin que haga falta ningún ordenador encendido.
+# Se ejecuta cada 15 minutos; el aviso solo sale a partir de la hora elegida en la app y una vez al día.
 on:
   schedule:
-    - cron: '3 * * * *'
+    - cron: '1,16,31,46 * * * *'
   workflow_dispatch:
     inputs:
       prueba:

@@ -87,8 +87,28 @@ async function main() {
       await updateDoc(ref, { 'avisos.servidor': estado });
     };
 
-    if (!av.vapid) return terminar('Aún no hay claves de avisos: abre una vez la app del ordenador.');
-    if (!Object.keys(subs).length) return terminar('Ningún móvil tiene los avisos activados.');
+    // Calendario: se lee la hoja en cada revisión y, si ha cambiado, se guarda para todos (móviles y ordenadores)
+    let eventos = null;
+    let calMsg = '';
+    if (aj.calendarioEnlace) {
+      try {
+        const r = await leerHoja(aj.calendarioEnlace);
+        eventos = r.eventos;
+        const antes = (aj.calendario && aj.calendario.eventos) || [];
+        if (JSON.stringify(antes) !== JSON.stringify(eventos)) {
+          await updateDoc(ref, { 'ajustes.calendario': { eventos, hoja: r.hoja, actualizado: new Date().toISOString() } });
+          calMsg = `Calendario actualizado (${eventos.length} trabajos). `;
+        } else calMsg = `Calendario al día (${eventos.length} trabajos). `;
+      } catch (e) {
+        calMsg = 'No se ha podido leer la hoja: ' + e.message + '. ';
+      }
+    }
+    console.log(calMsg);
+    const terminarAvisos = terminar;
+    const terminarConCal = (msg) => terminarAvisos(calMsg + msg);
+
+    if (!av.vapid) return terminarConCal('Aún no hay claves de avisos: abre una vez la app del ordenador.');
+    if (!Object.keys(subs).length) return terminarConCal('Ningún móvil tiene los avisos activados.');
     webpush.setVapidDetails('https://josepmartinez05-web.github.io/laproductora/', av.vapid.publicKey, av.vapid.privateKey);
 
     let avisos;
@@ -99,17 +119,11 @@ async function main() {
       const h = parseInt(aj.avisoHora, 10);
       let horaAviso = h >= 0 && h <= 23 ? h : 9;
       if (!aj.avisoHoraV2 && horaAviso === 18) horaAviso = 9; // antiguo valor por defecto
-      if (t.hora < horaAviso) return terminar(`Esperando a las ${horaAviso}:00 (en España son las ${t.hora}h).`);
-      if (av.enviado === dia) return terminar(`El aviso de mañana (${dia}) ya se envió.`);
-      let eventos;
-      try {
-        eventos = aj.calendarioEnlace ? (await leerHoja(aj.calendarioEnlace)).eventos : null;
-      } catch (e) {
-        console.log('No se ha podido leer la hoja, uso el último calendario guardado:', e.message);
-      }
+      if (t.hora < horaAviso) return terminarConCal(`Esperando a las ${horaAviso}:00 (en España son las ${t.hora}h).`);
+      if (av.enviado === dia) return terminarConCal(`El aviso de mañana (${dia}) ya se envió.`);
       if (!eventos) eventos = (aj.calendario && aj.calendario.eventos) || [];
       avisos = eventos.filter((e) => e.fecha === dia).map(textoAviso);
-      if (!avisos.length) return terminar(`Mañana (${dia}) no hay nada en el calendario.`);
+      if (!avisos.length) return terminarConCal(`Mañana (${dia}) no hay nada en el calendario.`);
       // Solo se envía una vez (si la app del ordenador ya lo ha enviado, no se repite)
       const reservado = await runTransaction(db, async (tr) => {
         const s = await tr.get(ref);
@@ -117,7 +131,7 @@ async function main() {
         tr.update(ref, { 'avisos.enviado': dia });
         return true;
       });
-      if (!reservado) return terminar(`El aviso de mañana (${dia}) ya se envió.`);
+      if (!reservado) return terminarConCal(`El aviso de mañana (${dia}) ya se envió.`);
     }
 
     let enviados = 0;
@@ -139,7 +153,7 @@ async function main() {
     }
     if (caducadas.length) await updateDoc(ref, Object.fromEntries(caducadas.map((id) => ['avisos.subs.' + id, deleteField()])));
     errores.forEach((e) => console.log('Error:', e));
-    await terminar(
+    await terminarConCal(
       `${PRUEBA ? 'Prueba' : 'Aviso de ' + dia}: ${avisos.length} aviso(s) a ${Object.keys(subs).length - caducadas.length} móvil(es), ${enviados} entregados` +
         (errores.length ? `, ${errores.length} con error` : '') +
         (caducadas.length ? `, ${caducadas.length} móvil(es) dados de baja` : '') +
