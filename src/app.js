@@ -323,7 +323,6 @@ $$('.nav-btn').forEach((b) => b.addEventListener('click', () => showView(b.datas
 
 function render() {
   if (currentView === 'inventario') renderInventario();
-  if (currentView === 'competencia') renderCompetencia();
   if (currentView === 'presupuestos') {
     if (editingId) renderEditor();
     else renderListaPresupuestos();
@@ -851,78 +850,6 @@ function initFotoEditor(root, m) {
     }
   };
 }
-
-// =========================================================
-// COMPETENCIA
-// =========================================================
-function renderCompetencia() {
-  fillCategoriaSelect($('#compCategoria'));
-  const list = filtrarMateriales($('#compBuscar').value, $('#compCategoria').value);
-
-  const conComp = DB.materiales.filter((m) => m.compDia && m.precioDia);
-  const diffs = conComp.map((m) => ((m.precioDia - m.compDia) / m.compDia) * 100);
-  const media = diffs.length ? diffs.reduce((a, b) => a + b, 0) / diffs.length : 0;
-  const masBaratos = diffs.filter((d) => d < -0.5).length;
-  const masCaros = diffs.filter((d) => d > 0.5).length;
-  const sinDato = DB.materiales.length - conComp.length;
-
-  $('#compCards').innerHTML = `
-    <div class="card"><div class="label">Diferencia media (por día)</div><div class="value ${media < 0 ? 'good' : media > 0 ? 'bad' : ''}">${diffs.length ? pct(media) : '—'}</div></div>
-    <div class="card"><div class="label">Más barato que la competencia</div><div class="value good">${masBaratos}</div></div>
-    <div class="card"><div class="label">Más caro que la competencia</div><div class="value bad">${masCaros}</div></div>
-    <div class="card"><div class="label">Sin precio de competencia</div><div class="value">${sinDato}</div></div>`;
-
-  let html = `<thead><tr><th>Material</th><th>Categoría</th>
-    <th class="num">Mi precio/día</th><th class="num">Competencia/día</th><th class="num">Dif. día</th><th class="num">Diferencia €</th>
-    <th class="num">Mi precio/hora</th><th class="num">Competencia/hora</th><th class="num">Dif. hora</th></tr></thead><tbody>`;
-  if (!list.length) html += `<tr><td colspan="9" class="empty">No hay material que mostrar.</td></tr>`;
-  const cell = (m, field, isMoney = true) => {
-    const val = m[field];
-    return `<td class="num"><span class="editable" data-edit="${field}" data-id="${m.id}" title="Doble clic para editar">${
-      val != null && val !== '' ? (isMoney ? eur(val) : val) : '<span class="muted">añadir</span>'
-    }</span></td>`;
-  };
-  for (const m of list) {
-    const dd = diffInfo(m.precioDia, m.compDia);
-    const dh = diffInfo(m.precioHora, m.compHora);
-    const diffEur = m.compDia ? m.precioDia - m.compDia : null;
-    html += `<tr>
-      <td><div class="mat-cell">${thumb(m, null, 'sm')}<strong>${esc(m.nombre)}</strong></div></td>
-      <td class="muted">${esc(m.categoria)}</td>
-      ${cell(m, 'precioDia')}${cell(m, 'compDia')}
-      <td class="num">${dd.html}</td>
-      <td class="num">${diffEur == null ? '<span class="muted">—</span>' : `<span style="color:var(--${diffEur < 0 ? 'good' : diffEur > 0 ? 'bad' : 'muted'})">${diffEur > 0 ? '+' : ''}${eur(diffEur)}</span>`}</td>
-      ${cell(m, 'precioHora')}${cell(m, 'compHora')}
-      <td class="num">${dh.html}</td></tr>`;
-  }
-  $('#tablaCompetencia').innerHTML = html + '</tbody>';
-}
-$('#compBuscar').addEventListener('input', renderCompetencia);
-$('#compCategoria').addEventListener('change', renderCompetencia);
-$('#tablaCompetencia').addEventListener('dblclick', (e) => {
-  const span = e.target.closest('[data-edit]');
-  if (!span) return;
-  const m = matById(span.dataset.id);
-  const field = span.dataset.edit;
-  const input = document.createElement('input');
-  input.type = 'number';
-  input.step = '0.01';
-  input.min = '0';
-  input.value = m[field] ?? '';
-  span.replaceWith(input);
-  input.focus();
-  input.select();
-  const commit = () => {
-    m[field] = field === 'precioDia' ? num(input.value) : optNum(input.value);
-    save();
-    renderCompetencia();
-  };
-  input.addEventListener('blur', commit);
-  input.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') input.blur();
-    if (ev.key === 'Escape') renderCompetencia();
-  });
-});
 
 // =========================================================
 // PRESUPUESTOS
