@@ -387,3 +387,22 @@ code { background: var(--neutral-bg); padding: 1px 6px; border-radius: 4px; font
   .prod-precio { font-size: 13px; font-weight: 700; padding: 4px 4px 0; color: #8a6a00; }
   .prod-precio small { font-weight: 500; color: var(--muted); }
 }
+/* Móvil: fondo amarillo con degradado a negro */
+@media (max-width: 760px) {
+  body { background: linear-gradient(180deg, #f2c935 0%, #edc238 22%, #c79a1c 48%, #4a3a0c 74%, #0d0b06 92%, #000 100%); }
+  main { background: transparent; }
+  h1, .cat-titulo h2 { color: #17140a; }
+  .cat-titulo .cat-sub { color: rgba(23,20,10,.65); }
+  .cat-volver { color: #17140a; }
+  .btn.primary { background: #17140a; color: #f5d260; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  .btn.primary:hover { background: #000; }
+  .cat-ico { background: linear-gradient(145deg, #fff6d6, #f7dc84); }
+  .cat-card, .prod, .panel, .card, #invBuscar { box-shadow: 0 2px 6px rgba(0,0,0,.08), 0 12px 30px rgba(0,0,0,.18); }
+  /* barra inferior negra, a juego con el final del degradado */
+  .sidebar { background: #000; box-shadow: 0 -1px 0 rgba(255,255,255,.06); }
+  .nav-btn, .nav-btn:hover { color: #8d8676; }
+  .nav-btn.active, .nav-btn.active:hover { color: #fff; }
+  .nav-btn.active .ico-l { color: #f2c935; }
+  .muted { color: inherit; opacity: .7; }
+  .panel .muted, .card .muted, .modal .muted, .prod .muted, .cat-card .muted { color: var(--muted); opacity: 1; }
+}
