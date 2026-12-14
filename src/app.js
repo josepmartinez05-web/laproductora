@@ -160,6 +160,7 @@ const DEFAULT_DATA = () => ({
     preciosCombustibleAuto: 0,
     fotosPdf: 'si',
     avisoHora: 9,
+    avisoHoraHoy: 8,
     avisoHoraV2: 1,
     retransmision: [
       { nombre: 'Canal TE', precio: 0 },
@@ -2263,46 +2264,54 @@ const mananaISO = () => {
   d.setDate(d.getDate() + 1);
   return isoDe(d);
 };
-const horaAviso = () => {
-  const h = parseInt(DB.ajustes.avisoHora, 10);
-  return h >= 0 && h <= 23 ? h : 18;
+const horaDe = (v, def) => {
+  const h = parseInt(v, 10);
+  return h >= -1 && h <= 23 ? h : def;
 };
-function textoAviso(ev) {
-  const titulo = ('📅 Mañana: ' + [ev.tipo || 'Trabajo', ev.nombre].filter(Boolean).join(' · ')).slice(0, 120);
+const horaAviso = () => horaDe(DB.ajustes.avisoHora, 9); // el día antes
+const horaAvisoHoy = () => horaDe(DB.ajustes.avisoHoraHoy, 8); // el mismo día (-1 = no avisar)
+function textoAviso(ev, cuando = 'Mañana') {
+  const titulo = (`📅 ${cuando}: ` + [ev.tipo || 'Trabajo', ev.nombre].filter(Boolean).join(' · ')).slice(0, 120);
   const cuerpo = [ev.hora && '🕒 ' + ev.hora, ev.poblacion && '📍 ' + ev.poblacion, ev.responsable && '👤 ' + ev.responsable, ev.equipo && '🎥 ' + ev.equipo]
     .filter(Boolean)
     .join('\n')
     .slice(0, 300);
-  return { titulo, cuerpo: cuerpo || 'Mira el calendario de LaProductora', dia: ev.fecha, tag: 'lp-' + ev.id };
+  return { titulo, cuerpo: cuerpo || 'Mira el calendario de LaProductora', dia: ev.fecha, tag: 'lp-' + ev.id + (cuando === 'Hoy' ? '-hoy' : '') };
 }
-const avisosDeManana = () => eventosCal().filter((e) => e.fecha === mananaISO()).map(textoAviso);
+const avisosDelDia = (dia, cuando) => eventosCal().filter((e) => e.fecha === dia).map((e) => textoAviso(e, cuando));
+const avisosDeManana = () => avisosDelDia(mananaISO(), 'Mañana');
 const avisoLocalActivo = () => localStorage.getItem('lp-aviso-local') !== '0';
 
-// Ordenador: se comprueba cada 5 minutos
+// Ordenador: se comprueba cada 5 minutos. Dos avisos: el mismo día por la mañana y el día antes.
 async function comprobarAvisos() {
   if (!hasApi || !window.api.avisoLocal) return;
   try {
     if (modoNube && !Cloud.avisos().vapid) await Cloud.guardarClaves(await window.api.pushClaves());
-    if (new Date().getHours() < horaAviso()) return;
-    const dia = mananaISO();
-    const avisos = avisosDeManana();
-    if (!avisos.length) return;
-    if (avisoLocalActivo() && localStorage.getItem('lp-aviso-hecho') !== dia) {
-      localStorage.setItem('lp-aviso-hecho', dia);
-      if (avisos.length <= 3) for (const a of avisos) await window.api.avisoLocal(a.titulo, a.cuerpo, dia);
-      else await window.api.avisoLocal(`📅 Mañana hay ${avisos.length} trabajos`, avisos.map((a) => a.titulo.replace('📅 Mañana: ', '')).join('\n'), dia);
+    const tandas = [
+      { dia: hoyISO(), hora: horaAvisoHoy(), cuando: 'Hoy', campo: 'enviadoHoy', local: 'lp-aviso-hoy-hecho' },
+      { dia: mananaISO(), hora: horaAviso(), cuando: 'Mañana', campo: 'enviado', local: 'lp-aviso-hecho' },
+    ];
+    for (const tn of tandas) {
+      if (tn.hora < 0 || new Date().getHours() < tn.hora) continue;
+      const avisos = avisosDelDia(tn.dia, tn.cuando);
+      if (!avisos.length) continue;
+      if (avisoLocalActivo() && localStorage.getItem(tn.local) !== tn.dia) {
+        localStorage.setItem(tn.local, tn.dia);
+        if (avisos.length <= 3) for (const a of avisos) await window.api.avisoLocal(a.titulo, a.cuerpo, tn.dia);
+        else await window.api.avisoLocal(`📅 ${tn.cuando} hay ${avisos.length} trabajos`, avisos.map((a) => a.titulo.replace(`📅 ${tn.cuando}: `, '')).join('\n'), tn.dia);
+      }
+      if (modoNube) await enviarAvisosMoviles(avisos, tn.dia, false, tn.campo);
     }
-    if (modoNube) await enviarAvisosMoviles(avisos, dia, false);
   } catch (e) {
     console.warn('Avisos', e);
   }
 }
-async function enviarAvisosMoviles(avisos, dia, prueba) {
+async function enviarAvisosMoviles(avisos, dia, prueba, campo = 'enviado') {
   const av = Cloud.avisos();
   const subs = av.subs || {};
   if (!av.vapid || !Object.keys(subs).length) return { enviados: 0, moviles: 0, errores: [] };
   // Solo un ordenador lo envía (si hay varios abiertos, el primero)
-  if (!prueba && !(await Cloud.reservarEnvio(dia))) return null;
+  if (!prueba && !(await Cloud.reservarEnvio(dia, campo))) return null;
   const r = await window.api.pushEnviar(subs, av.vapid, avisos);
   if (r.caducadas.length) await Cloud.quitarSuscripciones(r.caducadas).catch(() => {});
   return { ...r, moviles: Object.keys(subs).length - r.caducadas.length };
@@ -2436,10 +2445,10 @@ function htmlServidorAvisos() {
     const cuando = new Date(sv.revisado).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     h +=
       hace < 3
-        ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Funcionando: GitHub revisa cada hora y envía los avisos aunque no haya ningún ordenador encendido.<br/><span class="muted">Última revisión: ${esc(cuando)} · ${esc(sv.resultado || '')}</span></span></div>`
+        ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Funcionando: GitHub revisa cada 15 minutos el calendario y envía los avisos aunque no haya ningún ordenador encendido.<br/><span class="muted">Última revisión: ${esc(cuando)} · ${esc(sv.resultado || '')}</span></span></div>`
         : `<div class="banner"><span>⚠️ GitHub no revisa los avisos desde el ${esc(cuando)}. Comprueba el secreto <b>AVISOS_CLAVE</b> en GitHub.</span></div>`;
   } else if (hayCuenta) {
-    h += `<p class="muted">Cuenta de avisos creada. Falta guardar su clave en GitHub como secreto <b>AVISOS_CLAVE</b>. En cuanto esté, aquí aparecerá «✅ Funcionando» (tarda hasta una hora).</p>`;
+    h += `<p class="muted">Cuenta de avisos creada. Falta guardar su clave en GitHub como secreto <b>AVISOS_CLAVE</b>. En cuanto esté, aquí aparecerá «✅ Funcionando» (tarda unos minutos).</p>`;
   } else {
     h += '<p class="muted">Ahora los avisos al móvil los envía este ordenador cuando está encendido. Para que lleguen siempre, aunque esté apagado, prepáralos una vez:</p>';
   }
@@ -2515,7 +2524,7 @@ function renderAvisos() {
   const subs = Object.values(av.subs || {});
   const manana = avisosDeManana();
   const resumenManana = manana.length
-    ? `Mañana hay <b>${manana.length}</b> trabajo${manana.length === 1 ? '' : 's'}: el aviso sale a las ${horaAviso()}:00.`
+    ? `Mañana hay <b>${manana.length}</b> trabajo${manana.length === 1 ? '' : 's'}: el aviso sale hoy a las ${horaAviso()}:00${horaAvisoHoy() >= 0 ? ` y otro mañana a las ${horaAvisoHoy()}:00` : ''}.`
     : 'Mañana no hay nada en el calendario.';
   if (hasApi) {
     box.innerHTML = `
@@ -2536,7 +2545,7 @@ function renderAvisos() {
     return;
   }
   box.innerHTML = activo
-    ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Este móvil recibirá un aviso el día antes de cada trabajo, a las ${horaAviso()}:00.</span></div>
+    ? `<div class="banner" style="background:var(--good-bg);border-color:#b9e6c9"><span>✅ Este móvil recibirá un aviso el día antes de cada trabajo${horaAviso() >= 0 ? `, a las ${horaAviso()}:00` : ''}${horaAvisoHoy() >= 0 ? `, y otro el mismo día a las ${horaAvisoHoy()}:00` : ''}.</span></div>
        <div class="row-actions"><button class="btn small" id="avisoProbarMovil">🔔 Probar</button><button class="btn small" id="avisoDesactivar">Desactivar en este móvil</button></div>`
     : `<button class="btn primary" id="avisoActivar">🔔 Activar avisos en este móvil</button>
        <p class="muted" style="margin-top:8px">El móvil te pedirá permiso para mostrar notificaciones: pulsa <b>Permitir</b>.</p>`;
@@ -2567,7 +2576,7 @@ $('#panelAvisos').addEventListener('click', async (e) => {
 });
 $('#panelAvisos').addEventListener('change', (e) => {
   if (e.target.id === 'avisoLocal') localStorage.setItem('lp-aviso-local', e.target.checked ? '1' : '0');
-  if (e.target.id === 'avisoHora') renderAvisos();
+  if (e.target.id === 'avisoHora' || e.target.id === 'avisoHoraHoy') renderAvisos();
 });
 
 function renderAjustes() {

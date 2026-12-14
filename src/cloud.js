@@ -297,12 +297,12 @@ const Cloud = (() => {
     ids.length ? FB.updateDoc(refAjustes(), Object.fromEntries(ids.map((id) => ['avisos.subs.' + id, FB.deleteField()]))) : null;
   const guardarClaves = (vapid) => FB.updateDoc(refAjustes(), { 'avisos.vapid': vapid });
   // Marca el día como enviado. Devuelve false si otro ordenador ya lo ha enviado (así no llegan repetidos).
-  const reservarEnvio = (dia) =>
+  const reservarEnvio = (dia, campo = 'enviado') =>
     FB.runTransaction(db, async (t) => {
       const s = await t.get(refAjustes());
       const av = (s.exists() && s.data().avisos) || {};
-      if (av.enviado === dia) return false;
-      t.update(refAjustes(), { 'avisos.enviado': dia });
+      if (av[campo] === dia) return false;
+      t.update(refAjustes(), { ['avisos.' + campo]: dia });
       return true;
     });
 

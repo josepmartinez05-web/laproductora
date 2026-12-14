@@ -30,7 +30,7 @@ function configFirebase() {
 function ahoraEspana() {
   const p = Object.fromEntries(
     new Intl.DateTimeFormat('en-GB', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
-      .formatToParts(new Date())
+      .formatToParts(process.env.LP_AHORA ? new Date(process.env.LP_AHORA) : new Date()) // LP_AHORA: solo para pruebas
       .map((x) => [x.type, x.value])
   );
   const hoy = `${p.year}-${p.month}-${p.day}`;
@@ -40,8 +40,8 @@ function ahoraEspana() {
 }
 
 // Mismo texto que los avisos que envía la app (src/app.js → textoAviso)
-function textoAviso(ev) {
-  const titulo = ('📅 Mañana: ' + [ev.tipo || 'Trabajo', ev.nombre].filter(Boolean).join(' · ')).slice(0, 120);
+function textoAviso(ev, cuando = 'Mañana') {
+  const titulo = (`📅 ${cuando}: ` + [ev.tipo || 'Trabajo', ev.nombre].filter(Boolean).join(' · ')).slice(0, 120);
   const cuerpo = [ev.hora && '🕒 ' + ev.hora, ev.poblacion && '📍 ' + ev.poblacion, ev.responsable && '👤 ' + ev.responsable, ev.equipo && '🎥 ' + ev.equipo]
     .filter(Boolean)
     .join('\n')
@@ -110,55 +110,76 @@ async function main() {
     if (!av.vapid) return terminarConCal('Aún no hay claves de avisos: abre una vez la app del ordenador.');
     if (!Object.keys(subs).length) return terminarConCal('Ningún móvil tiene los avisos activados.');
     webpush.setVapidDetails('https://josepmartinez05-web.github.io/laproductora/', av.vapid.publicKey, av.vapid.privateKey);
+    if (!eventos) eventos = (aj.calendario && aj.calendario.eventos) || [];
 
-    let avisos;
-    let dia = t.manana;
-    if (PRUEBA) {
-      avisos = [{ titulo: '🔔 Prueba de LaProductora', cuerpo: 'Los avisos enviados desde GitHub funcionan en este móvil.', dia: '', tag: 'lp-prueba' }];
-    } else {
-      const h = parseInt(aj.avisoHora, 10);
-      let horaAviso = h >= 0 && h <= 23 ? h : 9;
-      if (!aj.avisoHoraV2 && horaAviso === 18) horaAviso = 9; // antiguo valor por defecto
-      if (t.hora < horaAviso) return terminarConCal(`Esperando a las ${horaAviso}:00 (en España son las ${t.hora}h).`);
-      if (av.enviado === dia) return terminarConCal(`El aviso de mañana (${dia}) ya se envió.`);
-      if (!eventos) eventos = (aj.calendario && aj.calendario.eventos) || [];
-      avisos = eventos.filter((e) => e.fecha === dia).map(textoAviso);
-      if (!avisos.length) return terminarConCal(`Mañana (${dia}) no hay nada en el calendario.`);
-      // Solo se envía una vez (si la app del ordenador ya lo ha enviado, no se repite)
-      const reservado = await runTransaction(db, async (tr) => {
-        const s = await tr.get(ref);
-        if (((s.data() || {}).avisos || {}).enviado === dia) return false;
-        tr.update(ref, { 'avisos.enviado': dia });
-        return true;
-      });
-      if (!reservado) return terminarConCal(`El aviso de mañana (${dia}) ya se envió.`);
+    const subsVivas = { ...subs };
+    const caducadas = [];
+    // Envía una tanda de avisos a todos los móviles
+    async function enviar(avisos) {
+      let enviados = 0;
+      const errores = [];
+      for (const [id, sub] of Object.entries(subsVivas)) {
+        for (const aviso of avisos) {
+          try {
+            await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(aviso), { TTL: 12 * 3600 });
+            enviados++;
+          } catch (e) {
+            if (e.statusCode === 404 || e.statusCode === 410) {
+              caducadas.push(id);
+              delete subsVivas[id];
+              break;
+            }
+            errores.push(`${sub.dispositivo || id}: ${e.statusCode || ''} ${e.body || e.message}`);
+          }
+        }
+      }
+      errores.forEach((e) => console.log('Error:', e));
+      return `${avisos.length} aviso(s) a ${Object.keys(subsVivas).length} móvil(es), ${enviados} entregados` + (errores.length ? `, ${errores.length} con error` : '');
     }
 
-    let enviados = 0;
-    const caducadas = [];
-    const errores = [];
-    for (const [id, sub] of Object.entries(subs)) {
-      for (const aviso of avisos) {
-        try {
-          await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys }, JSON.stringify(aviso), { TTL: 12 * 3600 });
-          enviados++;
-        } catch (e) {
-          if (e.statusCode === 404 || e.statusCode === 410) {
-            caducadas.push(id);
-            break;
-          }
-          errores.push(`${sub.dispositivo || id}: ${e.statusCode || ''} ${e.body || e.message}`);
+    const partes = [];
+    if (PRUEBA) {
+      partes.push('Prueba: ' + (await enviar([{ titulo: '🔔 Prueba de LaProductora', cuerpo: 'Los avisos enviados desde GitHub funcionan en este móvil.', dia: '', tag: 'lp-prueba' }])));
+    } else {
+      const hora = (v, def) => {
+        const h = parseInt(v, 10);
+        return h >= -1 && h <= 23 ? h : def;
+      };
+      let horaAntes = hora(aj.avisoHora, 9);
+      if (!aj.avisoHoraV2 && horaAntes === 18) horaAntes = 9; // antiguo valor por defecto
+      // Dos avisos: el mismo día (por la mañana) y el día antes. -1 = desactivado
+      const tandas = [
+        { nombre: 'de hoy', campo: 'enviadoHoy', dia: t.hoy, hora: hora(aj.avisoHoraHoy, 8), cuando: 'Hoy' },
+        { nombre: 'de mañana', campo: 'enviado', dia: t.manana, hora: horaAntes, cuando: 'Mañana' },
+      ];
+      for (const tn of tandas) {
+        if (tn.hora < 0) continue;
+        if (t.hora < tn.hora) {
+          partes.push(`Aviso ${tn.nombre}: esperando a las ${tn.hora}:00`);
+          continue;
         }
+        if (av[tn.campo] === tn.dia) {
+          partes.push(`Aviso ${tn.nombre} (${tn.dia}) ya enviado`);
+          continue;
+        }
+        const avisos = eventos.filter((e) => e.fecha === tn.dia).map((e) => textoAviso(e, tn.cuando));
+        if (!avisos.length) {
+          partes.push(`${tn.cuando} (${tn.dia}) no hay nada en el calendario`);
+          continue;
+        }
+        // Solo se envía una vez (si la app del ordenador ya lo ha enviado, no se repite)
+        const reservado = await runTransaction(db, async (tr) => {
+          const s = await tr.get(ref);
+          if (((s.data() || {}).avisos || {})[tn.campo] === tn.dia) return false;
+          tr.update(ref, { ['avisos.' + tn.campo]: tn.dia });
+          return true;
+        });
+        if (!reservado) partes.push(`Aviso ${tn.nombre} (${tn.dia}) ya enviado`);
+        else partes.push(`Aviso ${tn.nombre} (${tn.dia}): ` + (await enviar(avisos)));
       }
     }
     if (caducadas.length) await updateDoc(ref, Object.fromEntries(caducadas.map((id) => ['avisos.subs.' + id, deleteField()])));
-    errores.forEach((e) => console.log('Error:', e));
-    await terminarConCal(
-      `${PRUEBA ? 'Prueba' : 'Aviso de ' + dia}: ${avisos.length} aviso(s) a ${Object.keys(subs).length - caducadas.length} móvil(es), ${enviados} entregados` +
-        (errores.length ? `, ${errores.length} con error` : '') +
-        (caducadas.length ? `, ${caducadas.length} móvil(es) dados de baja` : '') +
-        '.'
-    );
+    await terminarConCal(partes.join('. ') + (caducadas.length ? `. ${caducadas.length} móvil(es) dados de baja` : '') + ` (en España son las ${t.hora}h).`);
   } finally {
     await terminate(db).catch(() => {});
   }
