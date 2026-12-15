@@ -977,6 +977,16 @@ function calcular(p) {
   };
 }
 
+// Iconos de línea para las acciones de la lista de presupuestos
+const ICO_ACC = (() => {
+  const svg = (d) => `<svg class="acc-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  return {
+    pdf: svg('<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>'),
+    imprimir: svg('<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>'),
+    duplicar: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+    borrar: svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 11v6M14 11v6"/>'),
+  };
+})();
 function renderListaPresupuestos() {
   $('#presLista').classList.remove('hidden');
   $('#presEditor').classList.add('hidden');
@@ -998,10 +1008,10 @@ function renderListaPresupuestos() {
       <td class="num pl-base"><span class="pl-lbl">Base </span>${eur(c.base)}</td>
       <td class="num pl-total"><strong>${eur(c.total)}</strong><span class="pl-lbl"> IVA incl.</span></td>
       <td class="actions pl-acc">
-        <button class="icon-btn" title="Descargar PDF" data-act="pdf-pres" data-id="${p.id}">⬇️</button>
-        <button class="icon-btn" title="Imprimir" data-act="print-pres" data-id="${p.id}">🖨️</button>
-        <button class="icon-btn" title="Duplicar" data-act="dup-pres" data-id="${p.id}">📄</button>
-        <button class="icon-btn" title="Eliminar" data-act="del-pres" data-id="${p.id}">🗑️</button>
+        <button class="icon-btn" title="Descargar PDF" data-act="pdf-pres" data-id="${p.id}">${ICO_ACC.pdf}<span class="acc-txt">Descargar</span></button>
+        <button class="icon-btn" title="Imprimir" data-act="print-pres" data-id="${p.id}">${ICO_ACC.imprimir}<span class="acc-txt">Imprimir</span></button>
+        <button class="icon-btn" title="Duplicar" data-act="dup-pres" data-id="${p.id}">${ICO_ACC.duplicar}<span class="acc-txt">Duplicar</span></button>
+        <button class="icon-btn acc-borrar" title="Eliminar" data-act="del-pres" data-id="${p.id}">${ICO_ACC.borrar}<span class="acc-txt">Borrar</span></button>
       </td></tr>`;
   }
   $('#tablaPresupuestos').innerHTML = html + '</tbody>';
