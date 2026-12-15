@@ -882,6 +882,7 @@ function nuevoPresupuesto() {
     duracion: 1,
     materiales: [],
     descuentoMaterial: 0,
+    beneficio: 0,
     personal: [],
     transporte: [],
     cableadoModo: 'tarifa',
@@ -962,14 +963,17 @@ function calcular(p) {
   const transTotal = transporte.reduce((s, t) => s + t.total, 0);
   const retrans = (p.retransmision || []).filter((r) => r.activo).map((r) => ({ ...r, total: r.gratis ? 0 : num(r.precio) }));
   const retransTotal = retrans.reduce((s, r) => s + r.total, 0);
-  const base = matNeto + cabTotal + persTotal + transTotal + retransTotal;
+  const subtotal = matNeto + cabTotal + persTotal + transTotal + retransTotal;
+  // Benefici industrial: % sobre la suma de todos los conceptos
+  const beneficio = (subtotal * num(p.beneficio)) / 100;
+  const base = subtotal + beneficio;
   const iva = (base * num(p.iva)) / 100;
   // Comparativa: sólo material (sin cables) con precio de competencia conocido
   const matConComp = lineasMat.filter((l) => l.comp).reduce((s, l) => s + l.total, 0) * (1 - num(p.descuentoMaterial) / 100);
   return {
     lineas, lineasMat, lineasCab, matBruto, descuento, matNeto, cabModo, cabTarifa, cabTotal,
     personal, persTotal, transporte, transTotal, retrans, retransTotal,
-    base, iva, total: base + iva, compTotal, compFaltan, matConComp,
+    subtotal, beneficio, base, iva, total: base + iva, compTotal, compFaltan, matConComp,
   };
 }
 
@@ -1344,6 +1348,8 @@ function renderResumen() {
     <div class="sum-line"><span>Personal</span><span>${eur(c.persTotal)}</span></div>
     <div class="sum-line"><span>Transporte</span><span>${eur(c.transTotal)}</span></div>
     ${c.retrans.length ? `<div class="sum-line"><span>Retransmisión</span><span>${c.retransTotal ? eur(c.retransTotal) : '<span class="tag good">GRATIS</span>'}</span></div>` : ''}
+    <div class="sum-line base"><span>Subtotal</span><span>${eur(c.subtotal)}</span></div>
+    <div class="sum-line"><span>Benefici industrial <input type="number" min="0" step="0.5" data-f="beneficio" value="${esc(num(p.beneficio))}" /> %</span><span>${eur(c.beneficio)}</span></div>
     <div class="sum-line base"><span>Base imponible</span><span>${eur(c.base)}</span></div>
     <div class="sum-line"><span>IVA <input type="number" min="0" step="0.01" data-f="iva" value="${esc(p.iva)}" /> %</span><span>${eur(c.iva)}</span></div>
     <div class="sum-line total"><span>TOTAL</span><span>${eur(c.total)}</span></div>
@@ -1374,7 +1380,7 @@ editor.addEventListener('input', (e) => {
     const f = t.dataset.f;
     p[f] = t.type === 'number' ? num(t.value) : t.value;
     save();
-    if (['duracion', 'descuentoMaterial', 'iva', 'cableadoPrecio'].includes(f)) renderLineasKeepFocus();
+    if (['duracion', 'descuentoMaterial', 'beneficio', 'iva', 'cableadoPrecio'].includes(f)) renderLineasKeepFocus();
     return;
   }
   if (t.dataset.l) {
@@ -1708,6 +1714,8 @@ function htmlPresupuesto(p) {
     ${c.retrans.length ? `<div><span>Retransmisión</span><span>${c.retransTotal ? eur(c.retransTotal) : '<span class="gratis">GRATIS</span>'}</span></div>` : ''}
     ${c.personal.length ? `<div><span>Personal</span><span>${eur(c.persTotal)}</span></div>` : ''}
     ${c.transporte.length ? `<div><span>Transporte</span><span>${eur(c.transTotal)}</span></div>` : ''}
+    ${c.beneficio ? `<div class="base"><span>Subtotal</span><span>${eur(c.subtotal)}</span></div>
+    <div><span>Benefici industrial (${fmtNum(p.beneficio)}%)</span><span>${eur(c.beneficio)}</span></div>` : ''}
     <div class="base"><span>Base imponible</span><span>${eur(c.base)}</span></div>
     <div><span>IVA (${fmtNum(p.iva)}%)</span><span>${eur(c.iva)}</span></div>
     <div class="total"><span>TOTAL</span><span>${eur(c.total)}</span></div>
