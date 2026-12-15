@@ -989,15 +989,15 @@ function renderListaPresupuestos() {
   for (const p of list) {
     const c = calcular(p);
     html += `<tr data-open="${p.id}" style="cursor:pointer">
-      <td><strong>${esc(p.numero)}</strong></td>
-      <td>${fmtDate(p.fecha)}</td>
-      <td>${esc(p.cliente) || '<span class="muted">Sin cliente</span>'}</td>
-      <td>${esc(p.evento)}</td>
-      <td>${fmtNum(p.duracion)} ${unidadTxt(p.unidad, num(p.duracion))}</td>
-      <td><span class="tag state-${p.estado}">${esc(p.estado)}</span></td>
-      <td class="num">${eur(c.base)}</td>
-      <td class="num"><strong>${eur(c.total)}</strong></td>
-      <td class="actions">
+      <td class="pl-num"><strong>${esc(p.numero)}</strong></td>
+      <td class="pl-fecha">${fmtDate(p.fecha)}</td>
+      <td class="pl-cli">${esc(p.cliente) || '<span class="muted">Sin cliente</span>'}</td>
+      <td class="pl-ev">${esc(p.evento)}</td>
+      <td class="pl-dur">${fmtNum(p.duracion)} ${unidadTxt(p.unidad, num(p.duracion))}</td>
+      <td class="pl-est"><span class="tag state-${p.estado}">${esc(p.estado)}</span></td>
+      <td class="num pl-base"><span class="pl-lbl">Base </span>${eur(c.base)}</td>
+      <td class="num pl-total"><strong>${eur(c.total)}</strong><span class="pl-lbl"> IVA incl.</span></td>
+      <td class="actions pl-acc">
         <button class="icon-btn" title="Descargar PDF" data-act="pdf-pres" data-id="${p.id}">⬇️</button>
         <button class="icon-btn" title="Imprimir" data-act="print-pres" data-id="${p.id}">🖨️</button>
         <button class="icon-btn" title="Duplicar" data-act="dup-pres" data-id="${p.id}">📄</button>
